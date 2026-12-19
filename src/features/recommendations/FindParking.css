@@ -1,0 +1,284 @@
+
+.find-parking-page {
+  min-height: 100vh;
+  padding: 35px 7%;
+  background: #f5f8f5;
+  color: #183328;
+}
+
+.find-header {
+  margin-bottom: 35px;
+}
+
+.find-back-button {
+  border: none;
+  background: transparent;
+  color: #168653;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: 30px;
+}
+
+.find-eyebrow {
+  color: #168653;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.find-header h1 {
+  font-size: 36px;
+  margin: 12px 0;
+}
+
+.find-header p,
+.recommendation-heading p {
+  color: #718077;
+  line-height: 1.6;
+}
+
+.parking-search-panel,
+.recommendation-card {
+  background: white;
+  padding: 25px;
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04);
+}
+
+.parking-search-panel h2 {
+  margin-bottom: 22px;
+}
+
+.parking-search-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.parking-search-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.parking-search-grid select {
+  padding: 13px;
+  border: 1px solid #dce5dd;
+  border-radius: 8px;
+  background: white;
+  color: #183328;
+}
+
+.accessible-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  font-size: 14px;
+}
+
+.vehicle-note {
+  color: #718077;
+  font-size: 12px;
+  margin-top: 12px;
+}
+
+.crowdflow-banner {
+  margin: 30px 0;
+  padding: 28px;
+  border-radius: 14px;
+  background: #e6f4eb;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+
+.crowdflow-banner h2 {
+  margin: 10px 0;
+}
+
+.crowdflow-banner p {
+  color: #61796a;
+  line-height: 1.6;
+}
+
+.crowdflow-icon {
+  font-size: 55px;
+}
+
+.recommendation-section {
+  margin-top: 35px;
+}
+
+.recommendation-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 22px;
+}
+
+.recommendation-heading h2 {
+  margin: 10px 0;
+}
+
+.result-count {
+  color: #168653;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.recommendation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.recommendation-card {
+  border: 1px solid #edf1ed;
+}
+
+.recommendation-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.recommendation-icon {
+  font-size: 25px;
+}
+
+.best-choice {
+  background: #e3f6e9;
+  color: #168653;
+  padding: 7px 11px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.recommendation-card h3 {
+  margin: 17px 0 8px;
+}
+
+.recommendation-address {
+  color: #718077;
+  font-size: 13px;
+}
+
+.recommendation-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+  margin: 22px 0;
+}
+
+.recommendation-metrics div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recommendation-metrics strong {
+  font-size: 23px;
+  color: #168653;
+}
+
+.recommendation-metrics span,
+.traffic-status span {
+  font-size: 12px;
+  color: #718077;
+}
+
+.traffic-status {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid #edf1ed;
+  padding-top: 16px;
+  margin-bottom: 15px;
+  font-size: 13px;
+}
+
+.low {
+  color: #168653;
+}
+
+.moderate {
+  color: #d68b24;
+}
+
+.heavy {
+  color: #d84444;
+}
+
+.traffic-warning {
+  background: #fff1e9;
+  color: #a94d27;
+  padding: 11px;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 15px;
+}
+
+.recommendation-button {
+  width: 100%;
+  border: none;
+  background: #168653;
+  color: white;
+  padding: 13px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.recommendation-button:hover {
+  background: #116b41;
+}
+
+.no-recommendations,
+.reservation-preview {
+  background: white;
+  border-radius: 12px;
+  padding: 25px;
+  margin-top: 20px;
+}
+
+.no-recommendations p {
+  color: #718077;
+  margin-top: 10px;
+}
+
+.demo-disclaimer {
+  margin-top: 30px;
+  text-align: center;
+  color: #87958c;
+  font-size: 11px;
+}
+
+@media (max-width: 768px) {
+  .find-parking-page {
+    padding: 25px 5%;
+  }
+
+  .parking-search-grid,
+  .recommendation-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .recommendation-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .crowdflow-banner {
+    align-items: flex-start;
+  }
+
+  .find-header h1 {
+    font-size: 28px;
+  }
+}
