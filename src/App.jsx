@@ -30,7 +30,9 @@ import {
   SIMULATED_FESTIVAL_LANDMARKS,
   VEHICLE_CATEGORIES
 } from './data/parkingData'
+import { isApiMode } from './config/appConfig'
 import { useLiveGps } from './hooks/useLiveGps'
+import { getCurrentAuthUser, subscribeAuthState } from './services/authService'
 import { LOCATION_STATUS } from './services/locationService'
 import { parkingApi } from './services/parkingApi'
 import {
@@ -1091,6 +1093,41 @@ function App() {
     setLoading(true)
     setLoadError('')
 
+    const apiMode = isApiMode()
+    if (apiMode) {
+      const [locResult, currentUser] = await Promise.all([
+        parkingApi.getLocations(),
+        getCurrentAuthUser().catch(() => null)
+      ])
+
+      if (!locResult.ok) {
+        setLoadError(
+          locResult.error?.message || 'Unable to load parking locations.'
+        )
+        setLoading(false)
+        return
+      }
+
+      setLocations(Array.isArray(locResult.data) ? locResult.data : [])
+      // Only fetch protected reservations when a verified Cognito user is signed in.
+      // Unwired enhancement endpoints (waitlist, notifications, safety-reports,
+      // parkback) are intentionally skipped in API mode to avoid noisy 404s.
+      if (currentUser) {
+        const resResult = await parkingApi.getReservations()
+        setReservations(
+          resResult.ok && Array.isArray(resResult.data) ? resResult.data : []
+        )
+      } else {
+        setReservations([])
+      }
+      setWaitlist([])
+      setNotifications([])
+      setSafetyReports([])
+      setParkedVehicles([])
+      setLoading(false)
+      return
+    }
+
     const [locResult, resResult, wlResult, ntfResult, repResult, pbResult] =
       await Promise.all([
         parkingApi.getLocations(),
@@ -1128,6 +1165,17 @@ function App() {
 
   useEffect(() => {
     loadData()
+  }, [loadData])
+
+  useEffect(() => {
+    if (!isApiMode()) return undefined
+    return subscribeAuthState((event) => {
+      if (event.reason === 'signed_in') {
+        void loadData()
+      } else if (event.reason === 'signed_out' || event.reason === 'expired') {
+        setReservations([])
+      }
+    })
   }, [loadData])
 
   const applyResultSlices = useCallback(

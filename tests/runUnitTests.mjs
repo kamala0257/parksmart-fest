@@ -569,7 +569,7 @@ await test('demoProvider supports ParkBack save/retrieve with linked check-out, 
   const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
   const created = await demoProvider.createReservation({
     locationId: 1,
-    slotId: 'A07',
+    slotId: 'A21',
     visitorName: 'Meera Nair',
     visitorPhone: '9876543210',
     vehicleType: 'EV',
@@ -580,13 +580,13 @@ await test('demoProvider supports ParkBack save/retrieve with linked check-out, 
   assert.equal(created.ok, true)
   const bookingId = created.data.booking.bookingId
 
-  const checkedIn = await demoProvider.checkInVehicle(bookingId)
+  const checkedIn = await demoProvider.checkInReservation(bookingId)
   assert.equal(checkedIn.ok, true)
   assert.equal(checkedIn.data.booking.status, 'Checked In')
 
   const saved = await demoProvider.saveParkedVehicle({
     locationId: 1,
-    slotId: 'A07',
+    slotId: 'A21',
     bookingId,
     vehicleNumber: 'AP05EV9999',
     vehicleType: 'EV',
@@ -1195,6 +1195,131 @@ await test('Cognito authService helpers parse ID tokens, groups, expiry, and POS
     })
   })
   assert.equal(createUnauth.statusCode, 401)
+})
+
+await test('Cognito v6 authService lifecycle: login, session restoration, token refresh/expiry, logout', async () => {
+  const { appConfig } = await import('../src/config/appConfig.js')
+  const {
+    __setCognitoSdkLoaderForTests,
+    getCurrentCognitoSession,
+    getValidIdToken,
+    signInWithCognito,
+    signOutCognito,
+    subscribeAuthState
+  } = await import('../src/services/authService.js')
+
+  const makeFakeJwt = (claims) => {
+    const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+    return `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64(claims)}.sig`
+  }
+
+  const prevCognito = { ...appConfig.cognito }
+  appConfig.cognito.region = 'ap-south-1'
+  appConfig.cognito.userPoolId = 'ap-south-1_TestPool1'
+  appConfig.cognito.clientId = '1234567890abcdefghij'
+
+  const events = []
+  const unsub = subscribeAuthState((ev) => events.push(ev.reason))
+
+  let currentToken = null
+  let sessionValid = true
+  let signedOutCount = 0
+
+  class MockAuthenticationDetails {
+    constructor(opts) {
+      this.username = opts.Username
+      this.password = opts.Password
+    }
+  }
+  class MockCognitoUser {
+    constructor({ Username }) {
+      this.username = Username
+    }
+    authenticateUser(authDetails, callbacks) {
+      if (authDetails.password !== 'CorrectHorse1!') {
+        callbacks.onFailure({ code: 'NotAuthorizedException', message: 'Bad password' })
+        return
+      }
+      currentToken = makeFakeJwt({
+        sub: 'sub-admin-99',
+        email: authDetails.username,
+        'cognito:groups': ['Admins'],
+        exp: Math.floor(Date.now() / 1000) + 3600
+      })
+      sessionValid = true
+      callbacks.onSuccess({
+        isValid: () => true,
+        getIdToken: () => ({ getJwtToken: () => currentToken })
+      })
+    }
+    getSession(cb) {
+      if (!currentToken) {
+        cb(new Error('No session'), null)
+        return
+      }
+      cb(null, {
+        isValid: () => sessionValid,
+        getIdToken: () => ({ getJwtToken: () => currentToken })
+      })
+    }
+    signOut() {
+      signedOutCount += 1
+      currentToken = null
+    }
+  }
+  class MockCognitoUserPool {
+    getCurrentUser() {
+      return currentToken ? new MockCognitoUser({ Username: 'admin@parksmart.test' }) : null
+    }
+  }
+
+  __setCognitoSdkLoaderForTests(async () => ({
+    CognitoUserPool: MockCognitoUserPool,
+    CognitoUser: MockCognitoUser,
+    AuthenticationDetails: MockAuthenticationDetails
+  }))
+
+  // 1. Failed login
+  const badLogin = await signInWithCognito('admin@parksmart.test', 'wrong')
+  assert.equal(badLogin.ok, false)
+  assert.equal(badLogin.code, 'NotAuthorizedException')
+
+  // 2. Successful login
+  const goodLogin = await signInWithCognito('admin@parksmart.test', 'CorrectHorse1!')
+  assert.equal(goodLogin.ok, true)
+  assert.equal(goodLogin.user.isAdmin, true)
+  assert.ok(goodLogin.idToken)
+
+  // 3. Session restoration + valid ID token retrieval
+  const restored = await getCurrentCognitoSession()
+  assert.equal(restored.user.userId, 'sub-admin-99')
+  assert.equal(await getValidIdToken(), goodLogin.idToken)
+
+  // 4. Token refresh (simulates Cognito returning a fresh ID token on getSession)
+  const refreshedToken = makeFakeJwt({
+    sub: 'sub-admin-99',
+    email: 'admin@parksmart.test',
+    'cognito:groups': ['Admins'],
+    exp: Math.floor(Date.now() / 1000) + 7200
+  })
+  currentToken = refreshedToken
+  assert.equal(await getValidIdToken(), refreshedToken)
+
+  // 5. Expired session cleanup
+  sessionValid = false
+  assert.equal(await getValidIdToken(), null)
+  assert.ok(events.includes('expired'))
+
+  // 6. Explicit sign-out
+  await signInWithCognito('admin@parksmart.test', 'CorrectHorse1!')
+  await signOutCognito('signed_out')
+  assert.equal(await getCurrentCognitoSession(), null)
+  assert.ok(signedOutCount >= 2)
+  assert.ok(events.includes('signed_out'))
+
+  unsub()
+  __setCognitoSdkLoaderForTests(null)
+  Object.assign(appConfig.cognito, prevCognito)
 })
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`)

@@ -59,6 +59,7 @@ export function inferPriorityFromType(type) {
     t.includes('ZONE_STATUS') ||
     t.includes('EMERGENCY') ||
     t.includes('GPS_DENIED') ||
+    t.includes('GPS_PERMISSION_DENIED') ||
     t.includes('EXPIRY')
   ) {
     return 'high'

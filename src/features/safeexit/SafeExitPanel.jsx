@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { appConfig } from '../../config/appConfig'
+import { appConfig, isApiMode } from '../../config/appConfig'
+import {
+  getCurrentAuthUser,
+  isAdminUser,
+  subscribeAuthState
+} from '../../services/authService'
 import { getBestAlternativeExit } from '../../utils/parkingMetrics'
 import DataModeBadge from '../../components/common/DataModeBadge'
 import StatusBanner from '../../components/common/StatusBanner'
@@ -20,12 +25,38 @@ function SafeExitPanel({
   onReportExitStatus,
   onOpenEmergency
 }) {
+  const apiMode = isApiMode()
+  const [canManageExits, setCanManageExits] = useState(!apiMode)
   const [selectedZoneId, setSelectedZoneId] = useState(
     initialZoneId ?? locations[0]?.id ?? null
   )
   const [reportNote, setReportNote] = useState('')
   const [feedback, setFeedback] = useState(null)
   const [busyExitId, setBusyExitId] = useState(null)
+
+  useEffect(() => {
+    if (!apiMode) return undefined
+    let active = true
+    getCurrentAuthUser()
+      .then((user) => {
+        if (active) setCanManageExits(isAdminUser(user))
+      })
+      .catch(() => {
+        if (active) setCanManageExits(false)
+      })
+    const unsubscribe = subscribeAuthState((event) => {
+      if (!active) return
+      if (event.reason === 'signed_in' && event.user) {
+        setCanManageExits(isAdminUser(event.user))
+      } else if (event.reason === 'signed_out' || event.reason === 'expired') {
+        setCanManageExits(false)
+      }
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [apiMode])
 
   useEffect(() => {
     if (initialZoneId !== null && initialZoneId !== undefined) {
@@ -400,18 +431,24 @@ function SafeExitPanel({
 
                     {exit.note && <p className="exit-note">{exit.note}</p>}
 
-                    <button
-                      type="button"
-                      className={isBlocked ? 'exit-reopen-btn' : 'exit-report-btn'}
-                      disabled={busyExitId === exit.id}
-                      onClick={() => handleToggleExit(exit)}
-                    >
-                      {busyExitId === exit.id
-                        ? 'Updating...'
-                        : isBlocked
-                          ? 'Mark Exit Reopened'
-                          : 'Report Blocked Exit'}
-                    </button>
+                    {canManageExits ? (
+                      <button
+                        type="button"
+                        className={isBlocked ? 'exit-reopen-btn' : 'exit-report-btn'}
+                        disabled={busyExitId === exit.id}
+                        onClick={() => handleToggleExit(exit)}
+                      >
+                        {busyExitId === exit.id
+                          ? 'Updating...'
+                          : isBlocked
+                            ? 'Mark Exit Reopened'
+                            : 'Report Blocked Exit'}
+                      </button>
+                    ) : (
+                      <p className="exit-note" style={{ marginTop: 8 }}>
+                        Admin sign-in (Cognito <code>Admins</code> group) is required to update exit status in API mode.
+                      </p>
+                    )}
                   </article>
                 )
               })}

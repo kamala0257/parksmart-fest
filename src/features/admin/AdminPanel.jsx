@@ -976,7 +976,7 @@ function AdminPanel({
           className={activeTab === 'gate' ? 'active' : ''}
           onClick={() => setActiveTab('gate')}
         >
-          Gate &amp; QR Check-In ({currentlyParked.length})
+          Gate &amp; QR Check-In ({apiMode ? 'Demo Only' : currentlyParked.length})
         </button>
         <button
           type="button"
@@ -997,7 +997,7 @@ function AdminPanel({
           className={activeTab === 'cameras' ? 'active' : ''}
           onClick={() => setActiveTab('cameras')}
         >
-          Cameras &amp; CV
+          Cameras &amp; CV{apiMode ? ' (Demo Only)' : ''}
         </button>
         <button
           type="button"
@@ -1011,14 +1011,14 @@ function AdminPanel({
           className={activeTab === 'waitlist' ? 'active' : ''}
           onClick={() => setActiveTab('waitlist')}
         >
-          Waitlist ({activeWaitlistCount})
+          Waitlist ({apiMode ? 'Demo Only' : activeWaitlistCount})
         </button>
         <button
           type="button"
           className={activeTab === 'safety' ? 'active' : ''}
           onClick={() => setActiveTab('safety')}
         >
-          Safety &amp; Alerts ({openReportsCount})
+          Safety &amp; Alerts ({apiMode ? 'Demo Only' : openReportsCount})
         </button>
         <button
           type="button"
@@ -1038,6 +1038,13 @@ function AdminPanel({
           Activity
         </button>
       </nav>
+
+      {apiMode && ['gate', 'cameras', 'waitlist', 'safety'].includes(activeTab) && (
+        <StatusBanner
+          variant="info"
+          message="This enhancement module is not yet wired to AWS API Gateway / Lambda (core 14 routes only). Actions here require backend enhancement endpoints and will not fall back to demo data."
+        />
+      )}
 
       {activeTab === 'zones' && (
         <section className="admin-section">

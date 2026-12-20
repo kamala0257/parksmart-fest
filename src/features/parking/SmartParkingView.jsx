@@ -97,6 +97,11 @@ function SmartParkingView({
     [slots, selectedSlotId]
   )
 
+  const selectedSlotModel = useMemo(
+    () => (selectedSlot ? normalizeSlotModel(selectedSlot, location) : null),
+    [selectedSlot, location]
+  )
+
   const routePoints = useMemo(
     () => buildLaneRoutePoints(selectedSlot),
     [selectedSlot]
@@ -336,11 +341,6 @@ function SmartParkingView({
       return acc
     },
     { available: 0, occupied: 0, reserved: 0, blocked: 0 }
-  )
-
-  const selectedSlotModel = useMemo(
-    () => (selectedSlot ? normalizeSlotModel(selectedSlot, location) : null),
-    [selectedSlot, location]
   )
 
   const selectedSlotBookedByUser =
