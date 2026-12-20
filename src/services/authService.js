@@ -25,7 +25,17 @@ let cognitoSdkPromise = null
 
 async function loadCognitoSdk() {
   if (!cognitoSdkPromise) {
-    cognitoSdkPromise = import('amazon-cognito-identity-js')
+    cognitoSdkPromise = import('amazon-cognito-identity-js/browser').then(
+      (module) => {
+        const sdk = module.default || module
+        return {
+          CognitoUserPool: sdk.CognitoUserPool || module.CognitoUserPool,
+          CognitoUser: sdk.CognitoUser || module.CognitoUser,
+          AuthenticationDetails:
+            sdk.AuthenticationDetails || module.AuthenticationDetails
+        }
+      }
+    )
   }
   return cognitoSdkPromise
 }
