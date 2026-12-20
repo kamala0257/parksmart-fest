@@ -23,10 +23,10 @@ export const awsConfig = {
     process.env.ARRIVAL_WINDOW_MINUTES || '30',
     10
   ),
-  allowedOrigins: (process.env.ALLOWED_ORIGINS || '*')
+  allowedOrigins: (process.env.ALLOWED_ORIGINS || '')
     .split(',')
     .map((origin) => origin.trim())
-    .filter(Boolean),
+    .filter((origin) => origin && origin !== '*'),
   adminGroupName: process.env.COGNITO_ADMIN_GROUP || 'Admins',
   sagemakerEndpointName: process.env.SAGEMAKER_FESTCAST_ENDPOINT || ''
 }

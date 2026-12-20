@@ -10,11 +10,11 @@ export function getAuthClaims(event) {
 
   const rawGroups = claims['cognito:groups']
   const groups = Array.isArray(rawGroups)
-    ? rawGroups
+    ? rawGroups.map((g) => String(g).trim()).filter(Boolean)
     : typeof rawGroups === 'string'
       ? rawGroups
           .replace(/[[\]]/g, '')
-          .split(',')
+          .split(/[,\s]+/)
           .map((g) => g.trim())
           .filter(Boolean)
       : []

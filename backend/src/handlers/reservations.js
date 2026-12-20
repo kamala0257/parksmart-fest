@@ -8,6 +8,16 @@ import { logger } from '../middleware/logger.js'
 const service = createReservationService(createDynamoRepository())
 
 export async function createReservationHandler(event) {
+  const claims = getAuthClaims(event)
+  if (!claims?.userId) {
+    return fail(
+      401,
+      'UNAUTHENTICATED',
+      'Authentication is required to create a reservation.',
+      null,
+      event
+    )
+  }
   try {
     const parsed = parseJsonBody(event)
     if (!parsed.ok) return fail(400, 'INVALID_JSON', parsed.error, null, event)
@@ -17,10 +27,9 @@ export async function createReservationHandler(event) {
       return fail(400, 'VALIDATION_ERROR', validation.errors.join(' '), validation.errors, event)
     }
 
-    const claims = getAuthClaims(event)
     const result = await service.createReservation(
       validation.normalized,
-      claims?.userId || null
+      claims.userId
     )
     if (result.error) {
       return fail(result.error.status, result.error.code, result.error.message, null, event)
@@ -33,6 +42,16 @@ export async function createReservationHandler(event) {
 }
 
 export async function cancelReservationHandler(event) {
+  const claims = getAuthClaims(event)
+  if (!claims?.userId) {
+    return fail(
+      401,
+      'UNAUTHENTICATED',
+      'Authentication is required to cancel a reservation.',
+      null,
+      event
+    )
+  }
   try {
     const bookingId = event?.pathParameters?.bookingId
     if (!bookingId) {
@@ -41,11 +60,12 @@ export async function cancelReservationHandler(event) {
     const parsed = parseJsonBody(event)
     if (!parsed.ok) return fail(400, 'INVALID_JSON', parsed.error, null, event)
 
-    const actor = isAdminRequest(event) ? 'admin' : 'visitor'
+    const isAdmin = isAdminRequest(event)
+    const actorLabel = isAdmin ? 'admin' : 'visitor'
     const result = await service.cancelReservation(
       bookingId,
-      parsed.value.reason || `Cancelled by ${actor}`,
-      actor
+      parsed.value.reason || `Cancelled by ${actorLabel}`,
+      { userId: claims.userId, isAdmin }
     )
     if (result.error) {
       return fail(result.error.status, result.error.code, result.error.message, null, event)
@@ -58,13 +78,27 @@ export async function cancelReservationHandler(event) {
 }
 
 export async function getReservationsHandler(event) {
+  const claims = getAuthClaims(event)
+  if (!claims?.userId) {
+    return fail(
+      401,
+      'UNAUTHENTICATED',
+      'Authentication is required to view reservations.',
+      null,
+      event
+    )
+  }
   try {
     const qs = event?.queryStringParameters || {}
-    const list = await service.listReservations({
-      status: qs.status,
-      locationId: qs.locationId,
-      query: qs.query
-    })
+    const isAdmin = isAdminRequest(event)
+    const list = await service.listReservations(
+      {
+        status: qs.status,
+        locationId: qs.locationId,
+        query: qs.query
+      },
+      { userId: claims.userId, isAdmin }
+    )
     return ok(list, { count: list.length }, 200, event)
   } catch (err) {
     logger.error('getReservations failed', { error: err.message })

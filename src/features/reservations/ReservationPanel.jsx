@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { appConfig } from '../../config/appConfig'
+import { appConfig, isApiMode } from '../../config/appConfig'
+import {
+  getCurrentAuthUser,
+  signOutCognito,
+  subscribeAuthState
+} from '../../services/authService'
 import { VEHICLE_CATEGORIES } from '../../data/parkingData'
 import {
   buildVisualSlots,
@@ -10,6 +15,7 @@ import {
   validateRegistrationNumber
 } from '../../utils/parkingMetrics'
 import StatusBanner from '../../components/common/StatusBanner'
+import CognitoSignInForm from '../../components/common/CognitoSignInForm'
 import DataModeBadge from '../../components/common/DataModeBadge'
 import QrCodeCard from '../../components/common/QrCodeCard'
 import './ReservationPanel.css'
@@ -51,6 +57,9 @@ function ReservationPanel({
   onViewHistory,
   onOpenSmartParking
 }) {
+  const apiMode = isApiMode()
+  const [authUser, setAuthUser] = useState(null)
+  const [authReady, setAuthReady] = useState(!apiMode)
   const [visitorName, setVisitorName] = useState('')
   const [visitorPhone, setVisitorPhone] = useState('')
   const [vehicleNumber, setVehicleNumber] = useState('')
@@ -83,6 +92,30 @@ function ReservationPanel({
     () => slots.filter((slot) => slot.status === 'available'),
     [slots]
   )
+
+  useEffect(() => {
+    if (!apiMode) return undefined
+    let active = true
+    getCurrentAuthUser()
+      .then((user) => {
+        if (active) setAuthUser(user)
+      })
+      .finally(() => {
+        if (active) setAuthReady(true)
+      })
+    const unsubscribe = subscribeAuthState((event) => {
+      if (!active) return
+      if (event.reason === 'signed_in' && event.user) {
+        setAuthUser(event.user)
+      } else if (event.reason === 'signed_out' || event.reason === 'expired') {
+        setAuthUser(null)
+      }
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [apiMode])
 
   // Clear stale slot selection if slot becomes unavailable
   useEffect(() => {
@@ -559,7 +592,36 @@ function ReservationPanel({
           <h2>{zoneFull ? 'Waitlist Request' : 'Reservation Details'}</h2>
           <p>All fields marked * are required.</p>
 
-          <form onSubmit={handleSubmit} noValidate>
+          {apiMode && !zoneFull && authReady && !authUser ? (
+            <div className="admin-auth-card" style={{ marginTop: '12px' }}>
+              <p className="admin-auth-sub">
+                Sign in with your Amazon Cognito account to create a verified
+                reservation in API mode.
+              </p>
+              <CognitoSignInForm
+                submitLabel="Sign In to Reserve →"
+                onSuccess={({ user }) => setAuthUser(user)}
+              />
+            </div>
+          ) : (
+            <>
+              {apiMode && authUser && (
+                <div className="cognito-status-box">
+                  <span>
+                    Signed in as{' '}
+                    <strong>{authUser.email || authUser.userId}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="admin-signout-btn"
+                    onClick={() => void signOutCognito('signed_out')}
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} noValidate>
             {locations.length > 1 && onSelectZone && (
               <label>
                 Parking zone *
@@ -701,7 +763,9 @@ function ReservationPanel({
                     ? 'Join Waiting List →'
                     : 'Confirm Reservation & Generate QR →'}
             </button>
-          </form>
+              </form>
+            </>
+          )}
 
           <p className="reservation-disclaimer">
             Demo mode stores bookings &amp; waitlist entries in browser

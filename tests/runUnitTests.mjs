@@ -884,5 +884,318 @@ await test('Universal geocoding, destination parking search, unknown availabilit
   registerParkingProvider(null)
 })
 
+await test('Phase 1: awsConfig/http CORS disallows wildcard default and echoes only trusted origins', async () => {
+  const { awsConfig } = await import('../backend/src/config/awsConfig.js')
+  const { buildResponse } = await import('../backend/src/middleware/http.js')
+  assert.equal(awsConfig.allowedOrigins.includes('*'), false)
+
+  const prev = [...awsConfig.allowedOrigins]
+  awsConfig.allowedOrigins.splice(0, awsConfig.allowedOrigins.length, 'https://trusted.example.com')
+  const allowedRes = buildResponse(200, { ok: true }, { headers: { origin: 'https://trusted.example.com' } })
+  assert.equal(allowedRes.headers['Access-Control-Allow-Origin'], 'https://trusted.example.com')
+  assert.equal(allowedRes.headers.Vary, 'Origin')
+
+  const deniedRes = buildResponse(200, { ok: true }, { headers: { origin: 'https://evil.example.com' } })
+  assert.equal(deniedRes.headers['Access-Control-Allow-Origin'], undefined)
+  awsConfig.allowedOrigins.splice(0, awsConfig.allowedOrigins.length, ...prev)
+})
+
+await test('Phase 1: validators standardize slot statuses, arrival date, and location capacity', async () => {
+  const {
+    validateSlotStatus,
+    validateLocationPayload,
+    validateReservationPayload,
+    pickAllowedLocationUpdates
+  } = await import('../backend/src/middleware/validators.js')
+
+  for (const s of ['available', 'occupied', 'reserved', 'blocked', 'unknown', 'out_of_service']) {
+    assert.equal(validateSlotStatus(s), true)
+  }
+  assert.equal(validateSlotStatus('AVAILABLE'), false)
+
+  const pastRes = validateReservationPayload(
+    {
+      locationId: '1',
+      visitorName: 'Test User',
+      vehicleNumber: 'AP05AB1234',
+      arrivalDate: '2020-01-01',
+      arrivalTime: '10:00'
+    },
+    new Date('2026-12-20T12:00:00')
+  )
+  assert.equal(pastRes.valid, false)
+  assert.ok(pastRes.errors.some((e) => e.includes('future')))
+
+  const badCap = validateLocationPayload({ totalSlots: 10, occupiedSlots: 15 }, true)
+  assert.equal(badCap.valid, false)
+
+  const picked = pickAllowedLocationUpdates({ name: 'Safe', reservedSlots: 99, role: 'admin' })
+  assert.deepEqual(picked, { name: 'Safe' })
+})
+
+await test('Phase 1: reservationService blocks past arrival, duplicate vehicle/date, and unauthorized cancel/list', async () => {
+  const mockRepo = {
+    async getLocationById() {
+      return {
+        locationId: '1',
+        name: 'Central Zone',
+        address: 'Main Road',
+        totalSlots: 10,
+        occupiedSlots: 1,
+        reservedSlots: 1,
+        status: 'open'
+      }
+    },
+    async queryReservationsByVehicleDate() {
+      return [{ bookingId: 'PSF-1', locationId: '1', status: 'Confirmed', userId: 'u1' }]
+    },
+    async getReservationById(id) {
+      if (id === 'PSF-1') return { bookingId: 'PSF-1', userId: 'u1', locationId: '1', status: 'Confirmed' }
+      if (id === 'PSF-ANON') return { bookingId: 'PSF-ANON', userId: 'anonymous', locationId: '1', status: 'Confirmed' }
+      return null
+    },
+    async listReservations() {
+      return [
+        { bookingId: 'PSF-1', userId: 'u1', status: 'Confirmed', visitorName: 'Owner', vehicleNumber: 'AP05AA1111', locationName: 'Central Zone' },
+        { bookingId: 'PSF-2', userId: 'u2', status: 'Confirmed', visitorName: 'Other', vehicleNumber: 'AP05BB2222', locationName: 'Central Zone' }
+      ]
+    },
+    async cancelReservationTransaction({ booking }) {
+      return { ...booking, status: 'Cancelled' }
+    }
+  }
+
+  const service = createReservationService(mockRepo)
+  const dup = await service.createReservation(
+    {
+      locationId: '1',
+      visitorName: 'Ravi Kumar',
+      vehicleNumber: 'AP05AA1111',
+      vehicleType: 'Car',
+      arrivalDate: '2026-12-25',
+      arrivalTime: '10:00'
+    },
+    'u1',
+    new Date('2026-12-20T12:00:00')
+  )
+  assert.equal(dup.error.status, 409)
+  assert.equal(dup.error.code, 'DUPLICATE_BOOKING')
+
+  const past = await service.createReservation(
+    {
+      locationId: '1',
+      visitorName: 'Ravi Kumar',
+      vehicleNumber: 'AP05ZZ9999',
+      vehicleType: 'Car',
+      arrivalDate: '2026-12-19',
+      arrivalTime: '10:00'
+    },
+    'u1',
+    new Date('2026-12-20T12:00:00')
+  )
+  assert.equal(past.error.status, 400)
+  assert.equal(past.error.code, 'INVALID_ARRIVAL_TIME')
+
+  const forbiddenCancel = await service.cancelReservation('PSF-1', 'test', { userId: 'u2', isAdmin: false })
+  assert.equal(forbiddenCancel.error.status, 403)
+
+  const anonCancelDenied = await service.cancelReservation('PSF-ANON', 'test', { userId: 'u2', isAdmin: false })
+  assert.equal(anonCancelDenied.error.status, 403)
+
+  const ownerCancel = await service.cancelReservation('PSF-1', 'test', { userId: 'u1', isAdmin: false })
+  assert.equal(ownerCancel.booking.status, 'Cancelled')
+
+  const visitorList = await service.listReservations({}, { userId: 'u1', isAdmin: false })
+  assert.equal(visitorList.length, 1)
+  assert.equal(visitorList[0].bookingId, 'PSF-1')
+
+  const adminList = await service.listReservations({}, { userId: 'admin-1', isAdmin: true })
+  assert.equal(adminList.length, 2)
+})
+
+await test('Phase 1: handlers block unauthenticated reservations/cancel and non-admin exit updates', async () => {
+  const { getReservationsHandler, cancelReservationHandler } = await import(
+    '../backend/src/handlers/reservations.js'
+  )
+  const { updateExitStatusHandler } = await import(
+    '../backend/src/handlers/parking.js'
+  )
+  const { createEnhancementHandlers } = await import(
+    '../backend/src/handlers/enhancements.js'
+  )
+
+  const resListUnauth = await getReservationsHandler({})
+  assert.equal(resListUnauth.statusCode, 401)
+
+  const cancelUnauth = await cancelReservationHandler({
+    pathParameters: { bookingId: 'PSF-1' },
+    body: '{}'
+  })
+  assert.equal(cancelUnauth.statusCode, 401)
+
+  const exitNonAdmin = await updateExitStatusHandler({
+    pathParameters: { locationId: '1', exitId: 'E1' },
+    body: JSON.stringify({ status: 'blocked' }),
+    requestContext: { authorizer: { jwt: { claims: { sub: 'u1', 'cognito:groups': [] } } } }
+  })
+  assert.equal(exitNonAdmin.statusCode, 403)
+
+  const enhancements = createEnhancementHandlers({})
+  const annRes = await enhancements.publishAnnouncementHandler({
+    body: JSON.stringify({ title: 'Test', message: 'Hello' }),
+    requestContext: { authorizer: { jwt: { claims: { sub: 'a1', 'cognito:groups': ['Admins'] } } } }
+  })
+  assert.equal(annRes.statusCode, 501)
+
+  const visionDenied = await enhancements.ingestVisionFrameHandler({
+    body: JSON.stringify({ locationId: '1', cameraId: 'cam-1', detections: [] })
+  })
+  assert.equal(visionDenied.statusCode, 403)
+})
+
+await test('Phase 1: visionService uses logActivity and rejects nested identity fields', async () => {
+  let logged = null
+  const vision = createVisionService({
+    async logActivity(entry) {
+      logged = entry
+    }
+  })
+
+  const okRes = await vision.ingestFrame({
+    locationId: '1',
+    cameraId: 'cam-1',
+    detections: [{ slotId: 'A01', eventType: 'slot_occupied', confidence: 0.91 }]
+  })
+  assert.equal(okRes.accepted.length, 1)
+  assert.equal(logged.type, 'CV_FRAME_EVALUATED')
+  assert.equal(logged.pk, 'ACTIVITY')
+
+  const nestedRejected = await vision.ingestFrame({
+    locationId: '1',
+    cameraId: 'cam-1',
+    detections: [{ slotId: 'A01', eventType: 'slot_occupied', confidence: 0.91, faceId: 'bad' }]
+  })
+  assert.equal(nestedRejected.error.code, 'PRIVACY_POLICY_VIOLATION')
+})
+
+await test('Phase 1: normalizeLocationResponse provides id + locationId + reservedSlots and getZoneMetrics reads reservedSlots', async () => {
+  const { normalizeLocationResponse } = await import('../backend/src/services/parkingService.js')
+  const normalized = normalizeLocationResponse({
+    locationId: 'LOC-42',
+    name: 'Test Lot',
+    totalSlots: 50,
+    occupiedSlots: 10,
+    reservedSlots: 4,
+    status: 'open'
+  })
+  assert.equal(normalized.id, 'LOC-42')
+  assert.equal(normalized.locationId, 'LOC-42')
+  assert.equal(normalized.reservedSlots, 4)
+
+  const metrics = getZoneMetrics(normalized)
+  assert.equal(metrics.reservedSlots, 4)
+  assert.equal(metrics.availableSlots, 40)
+})
+
+await test('SAM compatibility: Cognito space/comma group claims and admin path param guards', async () => {
+  const { updateLocationHandler, deleteLocationHandler, updateSlotStatusHandler } = await import(
+    '../backend/src/handlers/admin.js'
+  )
+
+  // HTTP API v2 may serialize cognito:groups with spaces or commas
+  assert.equal(
+    isAdminRequest({
+      requestContext: {
+        authorizer: { jwt: { claims: { sub: 'a1', 'cognito:groups': '[Admins Operators]' } } }
+      }
+    }),
+    true
+  )
+  assert.equal(
+    isAdminRequest({
+      requestContext: {
+        authorizer: { jwt: { claims: { sub: 'a1', 'cognito:groups': '[Operators, Admins]' } } }
+      }
+    }),
+    true
+  )
+  assert.equal(
+    isAdminRequest({
+      requestContext: {
+        authorizer: { jwt: { claims: { sub: 'u1', 'cognito:groups': '[Operators]' } } }
+      }
+    }),
+    false
+  )
+
+  const adminEventBase = {
+    requestContext: {
+      authorizer: { jwt: { claims: { sub: 'a1', 'cognito:groups': ['Admins'] } } }
+    }
+  }
+  assert.equal((await updateLocationHandler({ ...adminEventBase, body: '{}' })).statusCode, 400)
+  assert.equal((await deleteLocationHandler({ ...adminEventBase })).statusCode, 400)
+  assert.equal(
+    (await updateSlotStatusHandler({ ...adminEventBase, pathParameters: { locationId: '1' }, body: '{}' })).statusCode,
+    400
+  )
+})
+
+await test('Cognito authService helpers parse ID tokens, groups, expiry, and POST /reservations requires auth', async () => {
+  const {
+    decodeJwtPayload,
+    extractUserFromIdToken,
+    isAdminUser,
+    isTokenExpired
+  } = await import('../src/services/authService.js')
+  const { createReservationHandler } = await import(
+    '../backend/src/handlers/reservations.js'
+  )
+
+  const makeFakeJwt = (claims) => {
+    const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+    return `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64(claims)}.sig`
+  }
+
+  const futureExp = Math.floor(Date.now() / 1000) + 3600
+  const adminToken = makeFakeJwt({
+    sub: 'sub-admin-1',
+    email: 'admin@parksmart.test',
+    'cognito:groups': ['Admins'],
+    exp: futureExp
+  })
+  const expiredToken = makeFakeJwt({
+    sub: 'sub-user-1',
+    email: 'user@parksmart.test',
+    'cognito:groups': [],
+    exp: Math.floor(Date.now() / 1000) - 120
+  })
+
+  assert.equal(decodeJwtPayload('not-a-jwt'), null)
+  assert.equal(isTokenExpired(adminToken), false)
+  assert.equal(isTokenExpired(expiredToken), true)
+
+  const adminUser = extractUserFromIdToken(adminToken)
+  assert.equal(adminUser.userId, 'sub-admin-1')
+  assert.equal(adminUser.isAdmin, true)
+  assert.equal(isAdminUser(adminUser), true)
+
+  const visitorUser = extractUserFromIdToken(expiredToken)
+  assert.equal(visitorUser.isAdmin, false)
+  assert.equal(isAdminUser(visitorUser), false)
+
+  // POST /reservations must reject unauthenticated callers with 401
+  const createUnauth = await createReservationHandler({
+    body: JSON.stringify({
+      locationId: '1',
+      visitorName: 'Ravi Kumar',
+      vehicleNumber: 'AP05AB1234',
+      arrivalDate: '2027-01-01',
+      arrivalTime: '10:00'
+    })
+  })
+  assert.equal(createUnauth.statusCode, 401)
+})
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`)
 if (failed > 0) process.exit(1)

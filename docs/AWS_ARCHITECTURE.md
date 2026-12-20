@@ -18,7 +18,7 @@ AWS Amplify Hosting (React + Vite SPA -> dist/)
         │                   AWS Lambda Functions (Node.js 20/22 ESM)
         │                   backend/src/handlers/*
         │                          │
-        │                          ├──► Amazon DynamoDB (5 tables, TransactWriteCommand)
+        │                          ├──► Amazon DynamoDB (9 tables, TransactWriteCommand)
         │                          ├──► Amazon CloudWatch Logs (structured JSON)
         │                          └──► [Optional] Amazon SageMaker (FestCast ML)
         │
@@ -62,6 +62,8 @@ Attach only the specific DynamoDB actions and tables required (replace `<REGION>
         "dynamodb:Scan"
       ],
       "Resource": [
+        "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/ParkSmartUsers",
+        "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/ParkSmartUsers/index/*",
         "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/ParkSmartLocations",
         "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/ParkSmartLocations/index/*",
         "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/ParkSmartSlots",

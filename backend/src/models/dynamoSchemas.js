@@ -81,8 +81,10 @@ export const dynamoSchemas = {
       'compatibleVehicles',
       'isAccessible',
       'isFamilyDropOff',
-      'status',
+      'status', // 'available' | 'occupied' | 'reserved' | 'blocked' | 'unknown' | 'out_of_service'
       'activeBookingId',
+      'dataSource',
+      'confidence',
       'version',
       'updatedAt'
     ],

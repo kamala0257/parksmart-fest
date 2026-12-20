@@ -17,7 +17,7 @@ Source of truth: [backend/src/models/dynamoSchemas.js](../backend/src/models/dyn
 ### 3. `ParkSmartSlots`
 - **PK:** `locationId` (S), **SK:** `slotId` (S)
 - **GSI:** `LocationStatusIndex` (`locationId` S, `status` S)
-- **Attributes:** `slotCategory`, `compatibleVehicles`, `isAccessible`, `isFamilyDropOff`, `status` (`available` | `occupied` | `reserved` | `blocked`), `activeBookingId`, `updatedAt`.
+- **Attributes:** `slotCategory`, `compatibleVehicles`, `isAccessible`, `isFamilyDropOff`, `status` (`available` | `occupied` | `reserved` | `blocked` | `unknown` | `out_of_service`), `activeBookingId`, `dataSource`, `confidence`, `updatedAt`.
 
 ### 4. `ParkSmartReservations`
 - **PK:** `bookingId` (S) — format `PSF-YYYYMMDD-XXXXXX`

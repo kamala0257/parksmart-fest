@@ -1,3 +1,5 @@
+import { normalizeLocationResponse } from './parkingService.js'
+
 /**
  * Backend intelligence services for CrowdFlow recommendations and FestCast.
  * FestCast currently uses a transparent baseline heuristic; if
@@ -35,7 +37,7 @@ export function createIntelligenceService(repo) {
             : 0)
 
         return {
-          ...loc,
+          ...normalizeLocationResponse(loc),
           available,
           traffic,
           eligible,

@@ -31,7 +31,11 @@ export const parkingApi = {
 
   createReservation(payload) {
     if (isApiMode()) {
-      return apiRequest('/reservations', { method: 'POST', body: payload })
+      return apiRequest('/reservations', {
+        method: 'POST',
+        body: payload,
+        requiresAuth: true
+      })
     }
     return demoProvider.createReservation(payload)
   },
@@ -43,7 +47,7 @@ export const parkingApi = {
         {
           method: 'POST',
           body: { reason, actor },
-          requiresAuth: actor === 'admin'
+          requiresAuth: true
         }
       )
     }
@@ -101,7 +105,9 @@ export const parkingApi = {
       if (filters.locationId) params.set('locationId', String(filters.locationId))
       if (filters.query) params.set('query', filters.query)
       const qs = params.toString()
-      return apiRequest(`/reservations${qs ? `?${qs}` : ''}`)
+      return apiRequest(`/reservations${qs ? `?${qs}` : ''}`, {
+        requiresAuth: true
+      })
     }
     return demoProvider.getReservations(filters)
   },
@@ -288,7 +294,8 @@ export const parkingApi = {
         `/locations/${encodeURIComponent(locationId)}/exits/${encodeURIComponent(exitId)}`,
         {
           method: 'PATCH',
-          body: { status, note }
+          body: { status, note },
+          requiresAuth: true
         }
       )
     }
@@ -325,7 +332,7 @@ export const parkingApi = {
 
   releaseExpiredReservations() {
     if (isApiMode()) {
-      return apiRequest('/admin/slotguard/release-expired', {
+      return apiRequest('/admin/reservations/release-expired', {
         method: 'POST',
         requiresAuth: true
       })

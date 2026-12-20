@@ -10,15 +10,15 @@
 ## 2. Parking Facilities / Zones (`ParkSmartLocations`)
 - **Partition Key:** `locationId` (`S`)
 - **GSI:** `StatusIndex` (`status` `S`, `distanceKm` `N`)
-- **Attributes:** `name`, `address`, `totalSlots`, `occupiedSlots`, `reservedCount`, `distance`, `distanceKm`, `lat`, `lng`, `boundary`, `entrancePoint`, `alternativeEntrances`, `emergencyAssemblyPoint`, `surroundingRoads`, `nearbyLandmarks`, `pricePerHour`, `pricingNote`, `openingHours`, `isOpeningVerified`, `isAvailabilityVerified`, `isDemoLocation`, `status` (`open` | `blocked` | `maintenance`), `congestionLevel` (`Low` | `Moderate` | `Heavy`), `queueLengthVehicles`, `estimatedWaitMinutes`, `vehicleTypes`, `accessible`, `accessibleSlots`, `evChargingSlots`, `familyDropOff`, `familyDropOffSlots`, `cameras`, `exits`, `version`, `updatedAt`.
+- **Attributes:** `name`, `address`, `totalSlots`, `occupiedSlots`, `reservedSlots`, `distance`, `distanceKm`, `lat`, `lng`, `boundary`, `entrancePoint`, `alternativeEntrances`, `emergencyAssemblyPoint`, `surroundingRoads`, `nearbyLandmarks`, `pricePerHour`, `pricingNote`, `openingHours`, `isOpeningVerified`, `isAvailabilityVerified`, `isDemoLocation`, `status` (`open` | `blocked` | `maintenance`), `congestionLevel` (`Low` | `Moderate` | `Heavy`), `queueLengthVehicles`, `estimatedWaitMinutes`, `vehicleTypes`, `accessible`, `accessibleSlots`, `evChargingSlots`, `familyDropOff`, `familyDropOffSlots`, `cameras`, `exits`, `version`, `updatedAt`.
 
 ## 3. Canonical Parking Slots (`ParkSmartSlots`)
-Prepared in `src/services/occupancyService.js` (`normalizeSlotModel`):
+Canonical backend attribute is `status` (lowercase). `src/services/occupancyService.js` (`normalizeSlotModel`) maps it to uppercase UI `occupancyStatus` (`AVAILABLE` | `OCCUPIED` | `RESERVED` | `UNKNOWN` | `OUT_OF_SERVICE`).
 - **Partition Key:** `locationId` (`S`) | **Sort Key:** `slotId` (`S`)
-- **GSI:** `LocationStatusIndex` (`locationId` `S`, `occupancyStatus` `S`)
+- **GSI:** `LocationStatusIndex` (`locationId` `S`, `status` `S`)
 - **Attributes:**
   - `slotId`, `facilityId`, `zone`, `coordinates` (`{ gridRow, gridCol, facilityLat, facilityLng }`)
-  - `occupancyStatus`: **`AVAILABLE` | `OCCUPIED` | `RESERVED` | `UNKNOWN` | `OUT_OF_SERVICE`** (`UNKNOWN` is never treated as `AVAILABLE`)
+  - `status`: **`available` | `occupied` | `reserved` | `blocked` | `unknown` | `out_of_service`** (`unknown` is never treated as `available`)
   - `reservationStatus`: `NONE` | `RESERVED` | `IN_USE` | `DISABLED` | `UNVERIFIED`
   - `vehicleTypes`, `isEvCharging`, `isAccessible`, `isFamilyDropOff`
   - `lastUpdated` (ISO timestamp, checked against 5-min `isOccupancyStale`), `dataSource` (`demo-simulator` | `ultrasonic-sensor` | `iot-gateway` | `cv-camera` | `backend-api`), `confidence` (number or `null`), `activeBookingId`.

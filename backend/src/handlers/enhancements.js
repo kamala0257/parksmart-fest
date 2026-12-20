@@ -122,10 +122,18 @@ export function createEnhancementHandlers({
       if (denied) return denied
       const parsed = parseJsonBody(event)
       if (!parsed.ok) return fail(400, 'INVALID_JSON', parsed.error, null, event)
+      if (!notificationService) {
+        return fail(501, 'NOT_WIRED', 'Notification service not wired to repository yet.', null, event)
+      }
+      const title = String(parsed.value.title || '').trim()
+      const message = String(parsed.value.message || '').trim()
+      if (!title || !message) {
+        return fail(400, 'VALIDATION_ERROR', 'title and message are required.', null, event)
+      }
       const item = await notificationService.publishEvent({
         type: 'ADMIN_ANNOUNCEMENT',
-        title: parsed.value.title,
-        message: parsed.value.message,
+        title,
+        message,
         locationId: parsed.value.locationId || null
       })
       return ok({ notification: item }, {}, 201, event)
@@ -144,14 +152,15 @@ export function createEnhancementHandlers({
     },
 
     async retrieveParkedVehicleHandler(event) {
-      const recordId = event?.pathParameters?.recordId
-      if (!recordId) {
-        return fail(400, 'INVALID_ID', 'recordId is required.', null, event)
+      const parkedId =
+        event?.pathParameters?.parkedId || event?.pathParameters?.recordId
+      if (!parkedId) {
+        return fail(400, 'INVALID_ID', 'parkedId is required.', null, event)
       }
       if (!parkBackService) {
         return fail(501, 'NOT_WIRED', 'ParkBack service not wired to repository yet.', null, event)
       }
-      const res = await parkBackService.markRetrieved(recordId)
+      const res = await parkBackService.markRetrieved(parkedId)
       return res.error
         ? fail(res.error.status, res.error.code, res.error.message, null, event)
         : ok(res, {}, 200, event)
@@ -214,6 +223,8 @@ export function createEnhancementHandlers({
     },
 
     async ingestVisionFrameHandler(event) {
+      const denied = requireAdmin(event)
+      if (denied) return denied
       const parsed = parseJsonBody(event)
       if (!parsed.ok) return fail(400, 'INVALID_JSON', parsed.error, null, event)
       if (!visionService) {

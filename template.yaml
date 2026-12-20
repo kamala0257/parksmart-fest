@@ -1,0 +1,453 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  ParkSmart Fest core serverless API (AWS Lambda ESM on Node.js 22.x +
+  API Gateway HTTP API v2) wired to the 4 existing DynamoDB tables in
+  ap-south-1. Unwired enhancement factory skeletons (enhancements.js) and
+  future proxy Lambdas are intentionally excluded.
+
+Parameters:
+  StageName:
+    Type: String
+    Default: '$default'
+    Description: API Gateway HTTP API stage name ('$default' omits stage prefix in invoke URL).
+
+  LocationsTableName:
+    Type: String
+    Default: ParkSmartLocations
+    Description: Existing DynamoDB table name for parking locations.
+
+  SlotsTableName:
+    Type: String
+    Default: ParkSmartSlots
+    Description: Existing DynamoDB table name for parking slots.
+
+  ReservationsTableName:
+    Type: String
+    Default: ParkSmartReservations
+    Description: Existing DynamoDB table name for reservations.
+
+  ActivityTableName:
+    Type: String
+    Default: ParkSmartActivity
+    Description: Existing DynamoDB table name for audit activity logs.
+
+  CognitoUserPoolId:
+    Type: String
+    Description: >
+      Real Amazon Cognito User Pool ID in the deployment region (required for
+      CognitoJwtAuthorizer on protected routes). Example: ap-south-1_AbCdEf123.
+    AllowedPattern: '^[a-z0-9-]+_[A-Za-z0-9]+$'
+    ConstraintDescription: Must be a valid Cognito User Pool ID (e.g. ap-south-1_AbCdEf123).
+
+  CognitoAppClientId:
+    Type: String
+    Description: >
+      Public Amazon Cognito SPA App Client ID (without client secret) used as
+      JWT audience for API Gateway HTTP API validation.
+    MinLength: 10
+
+  CognitoAdminGroup:
+    Type: String
+    Default: Admins
+    Description: Cognito User Pool group name allowed to call admin routes.
+
+  ArrivalWindowMinutes:
+    Type: Number
+    Default: 30
+    MinValue: 5
+    MaxValue: 240
+    Description: Arrival window in minutes stored on new reservations.
+
+  LocalDevOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Allowed local Vite dev server origin for CORS (no wildcard).
+    AllowedPattern: '^https?://[^*]+$'
+
+  LocalPreviewOrigin:
+    Type: String
+    Default: http://localhost:4173
+    Description: Allowed local Vite preview server origin for CORS (no wildcard).
+    AllowedPattern: '^https?://[^*]+$'
+
+  AmplifyOrigin:
+    Type: String
+    Default: https://main.REPLACE_WITH_AMPLIFY_APP_ID.amplifyapp.com
+    Description: >
+      Exact AWS Amplify Hosting origin (no trailing slash, no wildcard).
+      Replace placeholder before production frontend deployment.
+    AllowedPattern: '^https://[^*]+$'
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures:
+      - x86_64
+    MemorySize: 256
+    Timeout: 15
+    CodeUri: backend/
+    # Note: Do NOT declare AWS_REGION here; it is a reserved Lambda env var
+    # automatically populated by AWS Lambda from the deployment region.
+    Environment:
+      Variables:
+        LOCATIONS_TABLE: !Ref LocationsTableName
+        SLOTS_TABLE: !Ref SlotsTableName
+        RESERVATIONS_TABLE: !Ref ReservationsTableName
+        ACTIVITY_TABLE: !Ref ActivityTableName
+        ALLOWED_ORIGINS: !Sub '${LocalDevOrigin},${LocalPreviewOrigin},${AmplifyOrigin}'
+        COGNITO_ADMIN_GROUP: !Ref CognitoAdminGroup
+        ARRIVAL_WINDOW_MINUTES: !Ref ArrivalWindowMinutes
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # Least-privilege IAM Execution Role (scoped strictly to the 4 existing
+  # DynamoDB tables + their GSIs and this stack's Lambda CloudWatch log groups)
+  # ---------------------------------------------------------------------------
+  ParkSmartCoreExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ParkSmartCoreDynamoAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: LocationsTableAccess
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Scan
+                Resource:
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${LocationsTableName}'
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${LocationsTableName}/index/*'
+              - Sid: SlotsTableAccess
+                Effect: Allow
+                Action:
+                  - dynamodb:Query
+                  - dynamodb:UpdateItem
+                Resource:
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${SlotsTableName}'
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${SlotsTableName}/index/*'
+              - Sid: ReservationsTableAccess
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ReservationsTableName}'
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ReservationsTableName}/index/*'
+              - Sid: ActivityTableAccess
+                Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                Resource:
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ActivityTableName}'
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ActivityTableName}/index/*'
+        - PolicyName: ParkSmartCoreLogsAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ScopedCloudWatchLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-*'
+                  - !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-*:*'
+
+  # ---------------------------------------------------------------------------
+  # API Gateway HTTP API v2 with strict CORS and Cognito JWT Authorizer
+  # ---------------------------------------------------------------------------
+  ParkSmartHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref StageName
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref LocalDevOrigin
+          - !Ref LocalPreviewOrigin
+          - !Ref AmplifyOrigin
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - Accept
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
+          - DELETE
+          - OPTIONS
+        MaxAge: 600
+      Auth:
+        Authorizers:
+          CognitoJwtAuthorizer:
+            JwtConfiguration:
+              issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPoolId}'
+              audience:
+                - !Ref CognitoAppClientId
+            IdentitySource: '$request.header.Authorization'
+
+  # ---------------------------------------------------------------------------
+  # Core Parking Handlers (src/handlers/parking.js)
+  # ---------------------------------------------------------------------------
+  GetLocationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-get-locations'
+      Handler: src/handlers/parking.getLocationsHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        GetLocations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /locations
+            Method: GET
+
+  GetLocationByIdFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-get-location-by-id'
+      Handler: src/handlers/parking.getLocationByIdHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        GetLocationById:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /locations/{locationId}
+            Method: GET
+
+  GetSlotAvailabilityFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-get-slot-availability'
+      Handler: src/handlers/parking.getSlotAvailabilityHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        GetSlotAvailability:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /locations/{locationId}/slots
+            Method: GET
+
+  UpdateExitStatusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-update-exit-status'
+      Handler: src/handlers/parking.updateExitStatusHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        UpdateExitStatus:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /locations/{locationId}/exits/{exitId}
+            Method: PATCH
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  # ---------------------------------------------------------------------------
+  # Core Reservation Handlers (src/handlers/reservations.js)
+  # ---------------------------------------------------------------------------
+  CreateReservationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-create-reservation'
+      Handler: src/handlers/reservations.createReservationHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        CreateReservation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /reservations
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  CancelReservationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-cancel-reservation'
+      Handler: src/handlers/reservations.cancelReservationHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        CancelReservation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /reservations/{bookingId}/cancel
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  GetReservationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-get-reservations'
+      Handler: src/handlers/reservations.getReservationsHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        GetReservations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /reservations
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  # ---------------------------------------------------------------------------
+  # Core Intelligence Handlers (src/handlers/intelligence.js)
+  # ---------------------------------------------------------------------------
+  GetRecommendationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-get-recommendations'
+      Handler: src/handlers/intelligence.getRecommendationsHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        GetRecommendations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /recommendations
+            Method: POST
+
+  GetDemandPredictionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-get-demand-predictions'
+      Handler: src/handlers/intelligence.getDemandPredictionsHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        GetDemandPredictions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /predictions/demand
+            Method: GET
+
+  # ---------------------------------------------------------------------------
+  # Core Admin Handlers (src/handlers/admin.js) — Cognito JWT + Admins group
+  # ---------------------------------------------------------------------------
+  AddLocationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-admin-add-location'
+      Handler: src/handlers/admin.addLocationHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        AddLocation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /admin/locations
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  UpdateLocationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-admin-update-location'
+      Handler: src/handlers/admin.updateLocationHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        UpdateLocation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /admin/locations/{locationId}
+            Method: PATCH
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  DeleteLocationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-admin-delete-location'
+      Handler: src/handlers/admin.deleteLocationHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        DeleteLocation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /admin/locations/{locationId}
+            Method: DELETE
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  UpdateSlotStatusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-admin-update-slot-status'
+      Handler: src/handlers/admin.updateSlotStatusHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        UpdateSlotStatus:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /locations/{locationId}/slots/{slotId}
+            Method: PATCH
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  GetActivityLogFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-admin-get-activity'
+      Handler: src/handlers/admin.getActivityLogHandler
+      Role: !GetAtt ParkSmartCoreExecutionRole.Arn
+      Events:
+        GetActivityLog:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParkSmartHttpApi
+            Path: /admin/activity
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+Outputs:
+  ApiBaseUrl:
+    Description: Invoke URL for ParkSmart Fest HTTP API (set as VITE_API_BASE_URL without trailing slash)
+    Value: !If
+      - UseDefaultStage
+      - !Sub 'https://${ParkSmartHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+      - !Sub 'https://${ParkSmartHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}'
+
+  HttpApiId:
+    Description: API Gateway HTTP API v2 ID
+    Value: !Ref ParkSmartHttpApi
+
+  ExecutionRoleArn:
+    Description: Least-privilege IAM execution role ARN shared by core Lambdas
+    Value: !GetAtt ParkSmartCoreExecutionRole.Arn
+
+  CognitoIssuerUrl:
+    Description: Cognito JWT Issuer URL configured on protected routes
+    Value: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPoolId}'
+
+Conditions:
+  UseDefaultStage: !Equals [!Ref StageName, '$default']

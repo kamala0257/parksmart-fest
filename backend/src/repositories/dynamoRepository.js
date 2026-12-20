@@ -31,8 +31,16 @@ export function createDynamoRepository(clientProvider = getDocClient) {
     async listLocations() {
       const client = await clientProvider()
       const { ScanCommand } = await getCommands()
-      const res = await client.send(new ScanCommand({ TableName: tables.locations }))
-      return res.Items || []
+      const items = []
+      let ExclusiveStartKey
+      do {
+        const res = await client.send(
+          new ScanCommand({ TableName: tables.locations, ExclusiveStartKey })
+        )
+        items.push(...(res.Items || []))
+        ExclusiveStartKey = res.LastEvaluatedKey
+      } while (ExclusiveStartKey)
+      return items
     },
 
     async getLocationById(locationId) {
@@ -50,14 +58,21 @@ export function createDynamoRepository(clientProvider = getDocClient) {
     async listSlotsByLocation(locationId) {
       const client = await clientProvider()
       const { QueryCommand } = await getCommands()
-      const res = await client.send(
-        new QueryCommand({
-          TableName: tables.slots,
-          KeyConditionExpression: 'locationId = :lid',
-          ExpressionAttributeValues: { ':lid': String(locationId) }
-        })
-      )
-      return res.Items || []
+      const items = []
+      let ExclusiveStartKey
+      do {
+        const res = await client.send(
+          new QueryCommand({
+            TableName: tables.slots,
+            KeyConditionExpression: 'locationId = :lid',
+            ExpressionAttributeValues: { ':lid': String(locationId) },
+            ExclusiveStartKey
+          })
+        )
+        items.push(...(res.Items || []))
+        ExclusiveStartKey = res.LastEvaluatedKey
+      } while (ExclusiveStartKey)
+      return items
     },
 
     /**
@@ -231,22 +246,60 @@ export function createDynamoRepository(clientProvider = getDocClient) {
       return res.Item || null
     },
 
-    async listReservations(filters = {}) {
+    async queryReservationsByVehicleDate(vehicleNumber, arrivalDate) {
       const client = await clientProvider()
-      const { ScanCommand, QueryCommand } = await getCommands()
-      if (filters.locationId) {
+      const { QueryCommand } = await getCommands()
+      const items = []
+      let ExclusiveStartKey
+      do {
         const res = await client.send(
           new QueryCommand({
             TableName: tables.reservations,
-            IndexName: 'LocationDateIndex',
-            KeyConditionExpression: 'locationId = :lid',
-            ExpressionAttributeValues: { ':lid': String(filters.locationId) }
+            IndexName: 'VehicleDateIndex',
+            KeyConditionExpression:
+              'vehicleNumber = :vn AND arrivalDate = :ad',
+            ExpressionAttributeValues: {
+              ':vn': String(vehicleNumber).trim().toUpperCase(),
+              ':ad': String(arrivalDate).trim()
+            },
+            ExclusiveStartKey
           })
         )
-        return res.Items || []
+        items.push(...(res.Items || []))
+        ExclusiveStartKey = res.LastEvaluatedKey
+      } while (ExclusiveStartKey)
+      return items
+    },
+
+    async listReservations(filters = {}) {
+      const client = await clientProvider()
+      const { ScanCommand, QueryCommand } = await getCommands()
+      const items = []
+      let ExclusiveStartKey
+      if (filters.locationId) {
+        do {
+          const res = await client.send(
+            new QueryCommand({
+              TableName: tables.reservations,
+              IndexName: 'LocationDateIndex',
+              KeyConditionExpression: 'locationId = :lid',
+              ExpressionAttributeValues: { ':lid': String(filters.locationId) },
+              ExclusiveStartKey
+            })
+          )
+          items.push(...(res.Items || []))
+          ExclusiveStartKey = res.LastEvaluatedKey
+        } while (ExclusiveStartKey)
+        return items
       }
-      const res = await client.send(new ScanCommand({ TableName: tables.reservations }))
-      return res.Items || []
+      do {
+        const res = await client.send(
+          new ScanCommand({ TableName: tables.reservations, ExclusiveStartKey })
+        )
+        items.push(...(res.Items || []))
+        ExclusiveStartKey = res.LastEvaluatedKey
+      } while (ExclusiveStartKey)
+      return items
     },
 
     async upsertLocation(item) {
@@ -254,6 +307,109 @@ export function createDynamoRepository(clientProvider = getDocClient) {
       const { PutCommand } = await getCommands()
       await client.send(new PutCommand({ TableName: tables.locations, Item: item }))
       return item
+    },
+
+    /**
+     * Targeted UpdateCommand to avoid overwriting concurrent atomic counter
+     * increments (occupiedSlots / reservedSlots) from TransactWriteCommand.
+     */
+    async updateLocationFields(locationId, updates = {}) {
+      const client = await clientProvider()
+      const { UpdateCommand } = await getCommands()
+      const now = new Date().toISOString()
+      const entries = Object.entries(updates).filter(
+        ([key, val]) => key !== 'locationId' && key !== 'reservedSlots' && val !== undefined
+      )
+
+      const names = { '#updatedAt': 'updatedAt' }
+      const values = { ':updatedAt': now }
+      const setClauses = ['#updatedAt = :updatedAt']
+
+      entries.forEach(([key, val], idx) => {
+        names[`#f${idx}`] = key
+        values[`:v${idx}`] = val
+        setClauses.push(`#f${idx} = :v${idx}`)
+      })
+
+      const res = await client.send(
+        new UpdateCommand({
+          TableName: tables.locations,
+          Key: { locationId: String(locationId) },
+          UpdateExpression: `SET ${setClauses.join(', ')}`,
+          ConditionExpression: 'attribute_exists(locationId)',
+          ExpressionAttributeNames: names,
+          ExpressionAttributeValues: values,
+          ReturnValues: 'ALL_NEW'
+        })
+      )
+      return res.Attributes || null
+    },
+
+    /**
+     * Targeted optimistic-concurrency update for a single exit inside `exits`.
+     * Never overwrites occupiedSlots, reservedSlots, or unrelated attributes.
+     */
+    async updateExitStatus(locationId, exitId, nextStatus, note = '') {
+      const client = await clientProvider()
+      const { GetCommand, UpdateCommand } = await getCommands()
+      const maxAttempts = 3
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        const currentRes = await client.send(
+          new GetCommand({
+            TableName: tables.locations,
+            Key: { locationId: String(locationId) }
+          })
+        )
+        const current = currentRes.Item
+        if (!current) return null
+
+        const expectedExits = Array.isArray(current.exits) ? current.exits : []
+        const exitIndex = expectedExits.findIndex((exit) => exit.id === exitId)
+        if (exitIndex === -1) return { notFoundExit: true }
+
+        const nextExits = expectedExits.map((exit) =>
+          exit.id === exitId
+            ? {
+                ...exit,
+                status: nextStatus,
+                congestionLevel:
+                  nextStatus === 'blocked' ? 'Heavy' : exit.congestionLevel,
+                note: note || exit.note
+              }
+            : exit
+        )
+
+        const now = new Date().toISOString()
+        try {
+          const res = await client.send(
+            new UpdateCommand({
+              TableName: tables.locations,
+              Key: { locationId: String(locationId) },
+              UpdateExpression: 'SET #exits = :nextExits, #updatedAt = :now',
+              ConditionExpression:
+                'attribute_exists(locationId) AND #exits = :expectedExits',
+              ExpressionAttributeNames: {
+                '#exits': 'exits',
+                '#updatedAt': 'updatedAt'
+              },
+              ExpressionAttributeValues: {
+                ':nextExits': nextExits,
+                ':expectedExits': expectedExits,
+                ':now': now
+              },
+              ReturnValues: 'ALL_NEW'
+            })
+          )
+          return res.Attributes || null
+        } catch (err) {
+          if (err?.name === 'ConditionalCheckFailedException' && attempt < maxAttempts) {
+            continue
+          }
+          throw err
+        }
+      }
+      return null
     },
 
     async deleteLocation(locationId) {

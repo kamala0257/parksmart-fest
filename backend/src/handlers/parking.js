@@ -1,5 +1,7 @@
 import { createDynamoRepository } from '../repositories/dynamoRepository.js'
 import { createParkingService } from '../services/parkingService.js'
+import { getAuthClaims, isAdminRequest } from '../middleware/auth.js'
+import { validateExitStatus } from '../middleware/validators.js'
 import { ok, fail, parseJsonBody } from '../middleware/http.js'
 import { logger } from '../middleware/logger.js'
 
@@ -50,6 +52,15 @@ export async function getSlotAvailabilityHandler(event) {
 }
 
 export async function updateExitStatusHandler(event) {
+  if (!isAdminRequest(event)) {
+    return fail(
+      403,
+      'FORBIDDEN',
+      'Administrator privileges (Cognito Admins group) are required to update exit status.',
+      null,
+      event
+    )
+  }
   try {
     const locationId = event?.pathParameters?.locationId
     const exitId = event?.pathParameters?.exitId
@@ -58,14 +69,22 @@ export async function updateExitStatusHandler(event) {
     if (!locationId || !exitId) {
       return fail(400, 'INVALID_ID', 'locationId and exitId are required.', null, event)
     }
+    if (!validateExitStatus(body.value.status)) {
+      return fail(400, 'INVALID_EXIT_STATUS', 'Exit status must be "open" or "blocked".', null, event)
+    }
+    const claims = getAuthClaims(event)
     const updated = await service.reportExitStatus(
       locationId,
       exitId,
       body.value.status,
-      body.value.note || ''
+      body.value.note || '',
+      claims?.userId || 'admin'
     )
     if (!updated) {
       return fail(404, 'LOCATION_NOT_FOUND', 'Parking zone not found.', null, event)
+    }
+    if (updated.notFoundExit) {
+      return fail(404, 'EXIT_NOT_FOUND', 'Exit not found for this parking zone.', null, event)
     }
     return ok({ location: updated }, {}, 200, event)
   } catch (err) {

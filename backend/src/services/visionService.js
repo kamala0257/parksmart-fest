@@ -13,6 +13,25 @@
  */
 import { awsConfig } from '../config/awsConfig.js'
 import { logger } from '../middleware/logger.js'
+import { makeActivityRecord } from './parkingService.js'
+
+const PROHIBITED_IDENTITY_FIELDS = new Set([
+  'faceId',
+  'personIdentity',
+  'driverIdentity'
+])
+
+function containsProhibitedIdentityField(value) {
+  if (!value || typeof value !== 'object') return false
+  if (Array.isArray(value)) {
+    return value.some(containsProhibitedIdentityField)
+  }
+  for (const [key, val] of Object.entries(value)) {
+    if (PROHIBITED_IDENTITY_FIELDS.has(key)) return true
+    if (containsProhibitedIdentityField(val)) return true
+  }
+  return false
+}
 
 export const SUPPORTED_CV_EVENT_TYPES = [
   'vehicle_entering',
@@ -59,7 +78,7 @@ export function createVisionService(repository = null) {
         }
       }
 
-      if ('faceId' in payload || 'personIdentity' in payload || 'driverIdentity' in payload) {
+      if (containsProhibitedIdentityField(payload)) {
         return {
           error: {
             status: 400,
@@ -100,12 +119,20 @@ export function createVisionService(repository = null) {
         uncertainCount: uncertain.length
       })
 
-      if (repository?.recordActivity) {
-        await repository.recordActivity({
-          type: 'CV_FRAME_EVALUATED',
-          message: `Camera ${cameraId} frame evaluated (${accepted.length} confident, ${uncertain.length} uncertain)`,
-          locationId
-        })
+      if (typeof repository?.logActivity === 'function') {
+        await repository.logActivity(
+          makeActivityRecord(
+            'CV_FRAME_EVALUATED',
+            `Camera ${cameraId} frame evaluated (${accepted.length} confident, ${uncertain.length} uncertain)`,
+            {
+              locationId,
+              cameraId,
+              acceptedCount: accepted.length,
+              uncertainCount: uncertain.length
+            },
+            'cv-pipeline'
+          )
+        )
       }
 
       return {

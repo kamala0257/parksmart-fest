@@ -40,20 +40,22 @@ Error (`4xx` / `5xx`):
 | --- | --- | --- | --- |
 | `GET /locations` | `parking.getLocationsHandler` | Public | List parking zones & live capacity |
 | `GET /locations/{locationId}` | `parking.getLocationByIdHandler` | Public | Single facility details, hours, pricing, exits |
-| `GET /locations/{locationId}/slots` | `parking.getSlotAvailabilityHandler` | Public | Canonical slot occupancy statuses (`AVAILABLE`, `OCCUPIED`, `RESERVED`, `UNKNOWN`, `OUT_OF_SERVICE`) |
+| `GET /locations/{locationId}/slots` | `parking.getSlotAvailabilityHandler` | Public | Canonical slot statuses (`available`, `occupied`, `reserved`, `blocked`, `unknown`, `out_of_service`) |
+| `PATCH /locations/{locationId}/exits/{exitId}` | `parking.updateExitStatusHandler` | Cognito `Admins` | Update exit status (`open`, `blocked`) using optimistic concurrency |
 | `GET /parking/search` | *Universal Search Lambda (Future)* | Public | Query `?destLat=&destLng=&radiusMeters=&userLat=&userLng=` for destination-based discovery |
 | `GET /geocode` | *Geocoding Proxy Lambda (Future)* | Public | Query `?q=&limit=` hiding third-party geocoding API keys on backend |
 | `GET /routes` | *Directions Proxy Lambda (Future)* | Public | Query `?fromLat=&fromLng=&toLat=&toLng=&mode=driving\|walking` |
-| `POST /reservations` | `reservations.createReservationHandler` | Optional JWT | Atomic conditional reservation (`TransactWriteCommand`) |
-| `POST /reservations/{bookingId}/cancel` | `reservations.cancelReservationHandler` | Owner / Admin | Cancel booking & atomically free bay |
-| `GET /reservations` | `reservations.getReservationsHandler` | Owner / Admin | List/search booking history |
+| `POST /reservations` | `reservations.createReservationHandler` | Cognito JWT (required) | Atomic conditional reservation (`TransactWriteCommand`), bound to verified Cognito `sub`; rejects past arrival dates & duplicate vehicle/date bookings |
+| `POST /reservations/{bookingId}/cancel` | `reservations.cancelReservationHandler` | Owner / Cognito `Admins` (JWT required) | Cancel booking & atomically free bay (enforces JWT ownership or admin role) |
+| `GET /reservations` | `reservations.getReservationsHandler` | Owner / Cognito `Admins` (JWT required) | List/search bookings (admins see all; visitors see only their own bookings) |
 | `PATCH /locations/{locationId}/slots/{slotId}` | `admin.updateSlotStatusHandler` | Cognito `Admins` | Update bay status (`available`, `occupied`, `reserved`, `blocked`, `unknown`, `out_of_service`) |
 | `GET /traffic` | *Traffic Proxy Lambda (Future)* | Public | Returns road corridor congestion (`flowing`, `moderate`, `heavy`, `severe`) & verified incidents |
 | `POST /recommendations` | `intelligence.getRecommendationsHandler` | Public | CrowdFlow facility recommendations |
 | `GET /predictions/demand` | `intelligence.getDemandPredictionsHandler` | Public | FestCast demand forecast (`targetHour`, `eventIntensity`) |
 | `POST /admin/locations` | `admin.addLocationHandler` | Cognito `Admins` | Create zone |
-| `PATCH /admin/locations/{locationId}` | `admin.updateLocationHandler` | Cognito `Admins` | Edit zone status, congestion, metadata |
+| `PATCH /admin/locations/{locationId}` | `admin.updateLocationHandler` | Cognito `Admins` | Edit zone status, congestion, metadata (allowlisted targeted update) |
 | `DELETE /admin/locations/{locationId}` | `admin.deleteLocationHandler` | Cognito `Admins` | Delete zone |
+| `GET /admin/activity` | `admin.getActivityLogHandler` | Cognito `Admins` | Fetch recent activity log events (`?limit=1..100`) |
 | `PATCH /admin/locations/{locationId}/queue` | `enhancements.updateZoneQueueHandler` | Cognito `Admins` | Update QueueSense length & wait estimate |
 | `POST /admin/gate/verify`, `/checkin`, `/checkout`, `/walkin` | `enhancements.*` | Cognito `Admins` | QR verification, entry/exit check-in & walk-in capture |
 | `POST /admin/reservations/release-expired` | `enhancements.releaseExpiredReservationsHandler` | Cognito `Admins` | Release overdue / no-show reservations |

@@ -15,64 +15,75 @@ export function makeActivityRecord(type, message, details = {}, actorId = 'syste
   }
 }
 
+export function normalizeLocationResponse(location) {
+  if (!location) return null
+  const locationId = String(location.locationId ?? location.id)
+  return {
+    ...location,
+    id: locationId,
+    locationId,
+    reservedSlots: Number(location.reservedSlots ?? location.reservedCount ?? 0)
+  }
+}
+
 export function createParkingService(repo) {
   return {
     async listLocations() {
-      return repo.listLocations()
+      const items = await repo.listLocations()
+      return items.map(normalizeLocationResponse)
     },
 
     async getLocation(locationId) {
-      return repo.getLocationById(locationId)
+      const item = await repo.getLocationById(locationId)
+      return normalizeLocationResponse(item)
     },
 
     async getSlotAvailability(locationId) {
       const location = await repo.getLocationById(locationId)
       if (!location) return null
+      const normalizedLoc = normalizeLocationResponse(location)
       const slots = await repo.listSlotsByLocation(locationId)
+      const totalSlots = Number(normalizedLoc.totalSlots) || 0
+      const occupiedSlots = Number(normalizedLoc.occupiedSlots) || 0
+      const reservedSlots = Number(normalizedLoc.reservedSlots) || 0
+      const availableSlots = Math.max(0, totalSlots - occupiedSlots)
+      const occupancyPercentage =
+        totalSlots > 0 ? Math.round((occupiedSlots / totalSlots) * 100) : 0
       return {
-        locationId: location.locationId,
-        locationName: location.name,
-        status: location.status,
-        totalSlots: location.totalSlots,
-        occupiedSlots: location.occupiedSlots,
-        reservedSlots: location.reservedSlots || 0,
-        availableSlots: Math.max(0, location.totalSlots - location.occupiedSlots),
+        locationId: normalizedLoc.locationId,
+        id: normalizedLoc.id,
+        locationName: normalizedLoc.name,
+        status: normalizedLoc.status,
+        totalSlots,
+        occupiedSlots,
+        reservedSlots,
+        availableSlots,
+        metrics: {
+          totalSlots,
+          occupiedSlots,
+          reservedSlots,
+          availableSlots,
+          occupancyPercentage
+        },
         slots
       }
     },
 
-    async reportExitStatus(locationId, exitId, status, note = '', actorId = 'visitor') {
-      const location = await repo.getLocationById(locationId)
-      if (!location) return null
-
+    async reportExitStatus(locationId, exitId, status, note = '', actorId = 'admin') {
       const nextStatus = status === 'blocked' ? 'blocked' : 'open'
-      const exits = (location.exits || []).map((exit) =>
-        exit.id === exitId
-          ? {
-              ...exit,
-              status: nextStatus,
-              congestionLevel:
-                nextStatus === 'blocked' ? 'Heavy' : exit.congestionLevel,
-              note: note || exit.note
-            }
-          : exit
-      )
+      const updated = await repo.updateExitStatus(locationId, exitId, nextStatus, note)
+      if (!updated) return null
+      if (updated.notFoundExit) return updated
 
-      const updated = {
-        ...location,
-        exits,
-        updatedAt: new Date().toISOString()
-      }
-      await repo.upsertLocation(updated)
       await repo.logActivity(
         makeActivityRecord(
           nextStatus === 'blocked' ? 'EXIT_BLOCKED' : 'EXIT_REOPENED',
-          `Exit ${exitId} at ${location.name} marked ${nextStatus}.`,
+          `Exit ${exitId} at ${updated.name} marked ${nextStatus}.`,
           { locationId, exitId, note },
           actorId
         )
       )
-      return updated
+      return normalizeLocationResponse(updated)
     }
   }
 }

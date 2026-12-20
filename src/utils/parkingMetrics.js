@@ -63,7 +63,7 @@ export function getZoneMetrics(location) {
     : []
   const explicitReservedCount = Math.max(
     0,
-    Math.floor(Number(location?.reservedCount) || 0)
+    Math.floor(Number(location?.reservedSlots ?? location?.reservedCount) || 0)
   )
   const reservedSlots = Math.min(
     totalSlots,

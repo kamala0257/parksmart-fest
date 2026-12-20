@@ -1,8 +1,58 @@
-const VALID_STATUSES = ['open', 'blocked', 'maintenance']
-const VALID_CONGESTION = ['Low', 'Moderate', 'Heavy']
-const VALID_SLOT_STATUSES = ['available', 'occupied', 'reserved', 'blocked']
+export const VALID_LOCATION_STATUSES = ['open', 'blocked', 'maintenance']
+export const VALID_CONGESTION_LEVELS = ['Low', 'Moderate', 'Heavy']
+export const VALID_EXIT_STATUSES = ['open', 'blocked']
+export const VALID_SLOT_STATUSES = [
+  'available',
+  'occupied',
+  'reserved',
+  'blocked',
+  'unknown',
+  'out_of_service'
+]
 
-export function validateReservationPayload(payload = {}) {
+export const ALLOWED_LOCATION_UPDATE_FIELDS = new Set([
+  'name',
+  'address',
+  'totalSlots',
+  'occupiedSlots',
+  'distance',
+  'distanceKm',
+  'lat',
+  'lng',
+  'isDemoLocation',
+  'coordinateNote',
+  'status',
+  'blockedReason',
+  'congestionLevel',
+  'nearestEntrance',
+  'vehicleTypes',
+  'accessible',
+  'accessibleSlots',
+  'familyDropOff',
+  'familyDropOffSlots',
+  'specialVehicles',
+  'evChargingSlots',
+  'queueLengthVehicles',
+  'estimatedWaitMinutes',
+  'cameras',
+  'exits',
+  'pricePerHour',
+  'pricingNote',
+  'openingHours'
+])
+
+export function isArrivalDateTimeInFuture(arrivalDate, arrivalTime, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(arrivalDate || ''))) return false
+  if (!/^\d{2}:\d{2}$/.test(String(arrivalTime || ''))) return false
+  const [hours, minutes] = arrivalTime.split(':').map(Number)
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return false
+
+  const candidateMs = new Date(`${arrivalDate}T${arrivalTime}:00`).getTime()
+  if (!Number.isFinite(candidateMs)) return false
+  return candidateMs >= now.getTime()
+}
+
+export function validateReservationPayload(payload = {}, now = new Date()) {
   const errors = []
   const visitorName = String(payload.visitorName || '').trim()
   const vehicleNumber = String(payload.vehicleNumber || '')
@@ -17,11 +67,16 @@ export function validateReservationPayload(payload = {}) {
   if (!/^[A-Z0-9-]{5,12}$/.test(vehicleNumber)) {
     errors.push('vehicleNumber must be 5-12 alphanumeric characters.')
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(arrivalDate)) {
+  const hasValidDate = /^\d{4}-\d{2}-\d{2}$/.test(arrivalDate)
+  const hasValidTime = /^\d{2}:\d{2}$/.test(arrivalTime)
+  if (!hasValidDate) {
     errors.push('arrivalDate must use YYYY-MM-DD format.')
   }
-  if (!/^\d{2}:\d{2}$/.test(arrivalTime)) {
+  if (!hasValidTime) {
     errors.push('arrivalTime must use HH:mm format.')
+  }
+  if (hasValidDate && hasValidTime && !isArrivalDateTimeInFuture(arrivalDate, arrivalTime, now)) {
+    errors.push('Arrival date and time must be in the future.')
   }
 
   return {
@@ -60,6 +115,13 @@ export function validateLocationPayload(payload = {}, partial = false) {
       errors.push('occupiedSlots must be a non-negative integer.')
     }
   }
+  if (
+    payload.totalSlots !== undefined &&
+    payload.occupiedSlots !== undefined &&
+    Number(payload.occupiedSlots) > Number(payload.totalSlots)
+  ) {
+    errors.push('occupiedSlots cannot exceed totalSlots.')
+  }
   if (!partial || payload.lat !== undefined) {
     const lat = Number(payload.lat)
     if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
@@ -72,14 +134,14 @@ export function validateLocationPayload(payload = {}, partial = false) {
       errors.push('lng must be between -180 and 180.')
     }
   }
-  if (payload.status !== undefined && !VALID_STATUSES.includes(payload.status)) {
-    errors.push(`status must be one of: ${VALID_STATUSES.join(', ')}.`)
+  if (payload.status !== undefined && !VALID_LOCATION_STATUSES.includes(payload.status)) {
+    errors.push(`status must be one of: ${VALID_LOCATION_STATUSES.join(', ')}.`)
   }
   if (
     payload.congestionLevel !== undefined &&
-    !VALID_CONGESTION.includes(payload.congestionLevel)
+    !VALID_CONGESTION_LEVELS.includes(payload.congestionLevel)
   ) {
-    errors.push(`congestionLevel must be one of: ${VALID_CONGESTION.join(', ')}.`)
+    errors.push(`congestionLevel must be one of: ${VALID_CONGESTION_LEVELS.join(', ')}.`)
   }
 
   return { valid: errors.length === 0, errors }
@@ -87,4 +149,18 @@ export function validateLocationPayload(payload = {}, partial = false) {
 
 export function validateSlotStatus(status) {
   return VALID_SLOT_STATUSES.includes(status)
+}
+
+export function validateExitStatus(status) {
+  return VALID_EXIT_STATUSES.includes(status)
+}
+
+export function pickAllowedLocationUpdates(updates = {}) {
+  const safe = {}
+  for (const [key, val] of Object.entries(updates)) {
+    if (ALLOWED_LOCATION_UPDATE_FIELDS.has(key) && val !== undefined) {
+      safe[key] = val
+    }
+  }
+  return safe
 }

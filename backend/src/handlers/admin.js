@@ -47,6 +47,9 @@ export async function updateLocationHandler(event) {
   if (denied) return denied
   try {
     const locationId = event?.pathParameters?.locationId
+    if (!locationId) {
+      return fail(400, 'INVALID_ID', 'locationId path parameter is required.', null, event)
+    }
     const parsed = parseJsonBody(event)
     if (!parsed.ok) return fail(400, 'INVALID_JSON', parsed.error, null, event)
     const validation = validateLocationPayload(parsed.value, true)
@@ -62,6 +65,9 @@ export async function updateLocationHandler(event) {
     if (!location) {
       return fail(404, 'LOCATION_NOT_FOUND', 'Parking zone not found.', null, event)
     }
+    if (location.error) {
+      return fail(location.error.status, location.error.code, location.error.message, null, event)
+    }
     return ok({ location }, {}, 200, event)
   } catch (err) {
     logger.error('updateLocation failed', { error: err.message })
@@ -74,6 +80,9 @@ export async function deleteLocationHandler(event) {
   if (denied) return denied
   try {
     const locationId = event?.pathParameters?.locationId
+    if (!locationId) {
+      return fail(400, 'INVALID_ID', 'locationId path parameter is required.', null, event)
+    }
     const claims = getAuthClaims(event)
     const result = await service.deleteLocation(locationId, claims?.userId || 'admin')
     if (!result) {
@@ -92,6 +101,9 @@ export async function updateSlotStatusHandler(event) {
   try {
     const locationId = event?.pathParameters?.locationId
     const slotId = event?.pathParameters?.slotId
+    if (!locationId || !slotId) {
+      return fail(400, 'INVALID_ID', 'locationId and slotId path parameters are required.', null, event)
+    }
     const parsed = parseJsonBody(event)
     if (!parsed.ok) return fail(400, 'INVALID_JSON', parsed.error, null, event)
     if (!validateSlotStatus(parsed.value.status)) {
@@ -116,7 +128,14 @@ export async function getActivityLogHandler(event) {
   const denied = requireAdmin(event)
   if (denied) return denied
   try {
-    const list = await service.getActivityLog(50)
+    const rawLimit = Number.parseInt(
+      String(event?.queryStringParameters?.limit ?? '50'),
+      10
+    )
+    const limit = Number.isFinite(rawLimit)
+      ? Math.max(1, Math.min(100, rawLimit))
+      : 50
+    const list = await service.getActivityLog(limit)
     return ok(list, { count: list.length }, 200, event)
   } catch (err) {
     logger.error('getActivityLog failed', { error: err.message })

@@ -1,4 +1,4 @@
-import { appConfig, isApiConfigured } from '../config/appConfig'
+import { appConfig, isApiConfigured } from '../config/appConfig.js'
 
 /**
  * Auth token provider hook for future AWS Cognito integration.
@@ -6,9 +6,14 @@ import { appConfig, isApiConfigured } from '../config/appConfig'
  * a fresh Cognito ID token without modifying API client internals.
  */
 let authTokenProvider = null
+let onUnauthorizedHandler = null
 
 export function setAuthTokenProvider(providerFn) {
   authTokenProvider = typeof providerFn === 'function' ? providerFn : null
+}
+
+export function setOnUnauthorizedHandler(handlerFn) {
+  onUnauthorizedHandler = typeof handlerFn === 'function' ? handlerFn : null
 }
 
 function createApiError(code, message, status = 0, retryable = false, details = null) {
@@ -126,6 +131,17 @@ export async function apiRequest(path, options = {}) {
         : null
 
       if (!response.ok) {
+        if (
+          response.status === 401 &&
+          (requiresAuth || Boolean(requestHeaders.Authorization)) &&
+          onUnauthorizedHandler
+        ) {
+          try {
+            onUnauthorizedHandler()
+          } catch {
+            // Preserve API error response even if cleanup listener fails.
+          }
+        }
         const retryable = response.status >= 500 || response.status === 429
         const apiError = createApiError(
           payload?.error?.code || `HTTP_${response.status}`,

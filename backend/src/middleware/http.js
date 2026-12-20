@@ -1,25 +1,31 @@
 import { awsConfig } from '../config/awsConfig.js'
 
 function resolveOrigin(requestOrigin) {
-  if (awsConfig.allowedOrigins.includes('*')) return '*'
-  if (requestOrigin && awsConfig.allowedOrigins.includes(requestOrigin)) {
+  if (!requestOrigin) return null
+  if (awsConfig.allowedOrigins.includes(requestOrigin)) {
     return requestOrigin
   }
-  return awsConfig.allowedOrigins[0] || ''
+  return null
 }
 
 export function buildResponse(statusCode, body, event = null) {
   const originHeader =
     event?.headers?.origin || event?.headers?.Origin || undefined
+  const matchedOrigin = resolveOrigin(originHeader)
+
+  const headers = {
+    'Content-Type': 'application/json',
+    Vary: 'Origin',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization,Accept',
+    'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS'
+  }
+  if (matchedOrigin) {
+    headers['Access-Control-Allow-Origin'] = matchedOrigin
+  }
 
   return {
     statusCode,
-    headers: {
-      'Content-Type': 'application/json',
-      'Access-Control-Allow-Origin': resolveOrigin(originHeader),
-      'Access-Control-Allow-Headers': 'Content-Type,Authorization',
-      'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS'
-    },
+    headers,
     body: JSON.stringify(body)
   }
 }

@@ -9,6 +9,12 @@ import {
 } from '../../data/parkingData'
 import { parkingApi } from '../../services/parkingApi'
 import {
+  getCurrentAuthUser,
+  isAdminUser,
+  signOutCognito,
+  subscribeAuthState
+} from '../../services/authService'
+import {
   buildVisualSlots,
   getFleetSummary,
   getZoneMetrics,
@@ -20,6 +26,7 @@ import {
 } from '../../utils/analytics'
 import { forecastDemand } from '../festcast/festcastEngine'
 import ConfirmDialog from '../../components/common/ConfirmDialog'
+import CognitoSignInForm from '../../components/common/CognitoSignInForm'
 import DataModeBadge from '../../components/common/DataModeBadge'
 import StatusBanner from '../../components/common/StatusBanner'
 import ParkingLotCanvas from '../parking/ParkingLotCanvas'
@@ -70,6 +77,9 @@ function AdminPanel({
   const cognitoReady = isCognitoConfigured()
 
   const [session, setSession] = useState(() => (apiMode ? null : loadDemoSession()))
+  const [authChecking, setAuthChecking] = useState(() => apiMode && cognitoReady)
+  const [authNotice, setAuthNotice] = useState(null)
+  const [nonAdminUser, setNonAdminUser] = useState(null)
   const [operatorName, setOperatorName] = useState('')
   const [activeTab, setActiveTab] = useState('zones')
   const [formState, setFormState] = useState(EMPTY_FORM)
@@ -189,6 +199,67 @@ function AdminPanel({
   }
 
   useEffect(() => {
+    if (!apiMode) return undefined
+    let active = true
+
+    const applyUser = (user) => {
+      if (!active) return
+      if (!user) {
+        setSession(null)
+        setNonAdminUser(null)
+        return
+      }
+      if (!isAdminUser(user)) {
+        setSession(null)
+        setNonAdminUser(user)
+        return
+      }
+      setNonAdminUser(null)
+      setSession({
+        operator: user.name || user.email || 'Cognito Admin',
+        email: user.email,
+        userId: user.userId,
+        groups: user.groups,
+        authMode: 'cognito-jwt',
+        signedInAt: new Date().toISOString()
+      })
+    }
+
+    if (cognitoReady) {
+      getCurrentAuthUser()
+        .then((user) => {
+          applyUser(user)
+        })
+        .finally(() => {
+          if (active) setAuthChecking(false)
+        })
+    }
+
+    const unsubscribe = subscribeAuthState((event) => {
+      if (!active) return
+      if (event.reason === 'expired') {
+        setSession(null)
+        setNonAdminUser(null)
+        setAuthNotice({
+          variant: 'warning',
+          message: 'Your Cognito session expired. Please sign in again.'
+        })
+      } else if (event.reason === 'signed_out') {
+        setSession(null)
+        setNonAdminUser(null)
+      } else if (event.reason === 'signed_in' && event.user) {
+        applyUser(event.user)
+        setAuthNotice(null)
+      }
+    })
+
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [apiMode, cognitoReady])
+
+  useEffect(() => {
     if (session && activeTab === 'activity') {
       fetchActivity()
     }
@@ -211,8 +282,36 @@ function AdminPanel({
     })
   }
 
-  const handleSignOut = () => {
-    sessionStorage.removeItem(SESSION_KEY)
+  const handleCognitoSuccess = async ({ user }) => {
+    setAuthNotice(null)
+    if (!isAdminUser(user)) {
+      setSession(null)
+      setNonAdminUser(user)
+      return
+    }
+    setNonAdminUser(null)
+    setSession({
+      operator: user.name || user.email || 'Cognito Admin',
+      email: user.email,
+      userId: user.userId,
+      groups: user.groups,
+      authMode: 'cognito-jwt',
+      signedInAt: new Date().toISOString()
+    })
+    setFeedback({
+      variant: 'success',
+      message: `Signed in via AWS Cognito (${user.email || user.userId}).`
+    })
+    await onDataChanged?.({})
+  }
+
+  const handleSignOut = async () => {
+    if (apiMode) {
+      await signOutCognito('signed_out')
+      setNonAdminUser(null)
+    } else {
+      sessionStorage.removeItem(SESSION_KEY)
+    }
     setSession(null)
     setFeedback(null)
   }
@@ -743,8 +842,8 @@ function AdminPanel({
               <span>AWS Cognito status:</span>
               <strong>
                 {cognitoReady
-                  ? 'Public env vars detected (wire Hosted UI / SDK token provider)'
-                  : 'Not configured yet (see docs/DEPLOYMENT_GUIDE.md)'}
+                  ? 'Configured via VITE_COGNITO_* public environment variables'
+                  : 'Not configured yet (see docs/SAM_DEPLOYMENT_GUIDE.md)'}
               </strong>
             </div>
 
@@ -764,13 +863,30 @@ function AdminPanel({
                   Enter Local Admin Demo Session →
                 </button>
               </form>
+            ) : authChecking ? (
+              <p className="admin-auth-sub">Checking existing Cognito session...</p>
+            ) : nonAdminUser ? (
+              <div className="admin-auth-form">
+                <p className="admin-api-blocked">
+                  Signed in as <strong>{nonAdminUser.email || nonAdminUser.userId}</strong>,
+                  but this account is not a member of the Cognito{' '}
+                  <code>Admins</code> group. Administrator routes remain locked
+                  and enforced server-side.
+                </p>
+                <button
+                  type="button"
+                  className="admin-signout-btn"
+                  onClick={handleSignOut}
+                >
+                  Sign Out &amp; Switch Account
+                </button>
+              </div>
             ) : (
-              <p className="admin-api-blocked">
-                Local demo bypass is disabled in <code>VITE_DATA_MODE=api</code>.
-                Register a Cognito token provider via{' '}
-                <code>setAuthTokenProvider</code> in{' '}
-                <code>src/services/apiClient.js</code>.
-              </p>
+              <CognitoSignInForm
+                submitLabel="Sign In to Admin Dashboard →"
+                onSuccess={handleCognitoSuccess}
+                initialNotice={authNotice}
+              />
             )}
           </div>
         </div>
