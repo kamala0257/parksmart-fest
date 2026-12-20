@@ -23,19 +23,40 @@ let pendingChallengeUser = null
 let authProviderInitialized = false
 let cognitoSdkPromise = null
 
+let sdkLoaderOverride = null
+
+export function __setCognitoSdkLoaderForTests(loaderFn) {
+  sdkLoaderOverride = typeof loaderFn === 'function' ? loaderFn : null
+  cognitoSdkPromise = null
+  cachedUserPool = null
+  pendingChallengeUser = null
+}
+
 async function loadCognitoSdk() {
+  if (sdkLoaderOverride) {
+    return sdkLoaderOverride()
+  }
   if (!cognitoSdkPromise) {
-    cognitoSdkPromise = import('amazon-cognito-identity-js/browser').then(
-      (module) => {
-        const sdk = module.default || module
-        return {
-          CognitoUserPool: sdk.CognitoUserPool || module.CognitoUserPool,
-          CognitoUser: sdk.CognitoUser || module.CognitoUser,
-          AuthenticationDetails:
-            sdk.AuthenticationDetails || module.AuthenticationDetails
-        }
+    cognitoSdkPromise = import('amazon-cognito-identity-js').then((module) => {
+      const sdk = module.default || module
+      const resolved = {
+        CognitoUserPool: sdk.CognitoUserPool || module.CognitoUserPool,
+        CognitoUser: sdk.CognitoUser || module.CognitoUser,
+        AuthenticationDetails:
+          sdk.AuthenticationDetails || module.AuthenticationDetails
       }
-    )
+      if (
+        typeof resolved.CognitoUserPool !== 'function' ||
+        typeof resolved.CognitoUser !== 'function' ||
+        typeof resolved.AuthenticationDetails !== 'function'
+      ) {
+        cognitoSdkPromise = null
+        throw new Error(
+          'Incompatible amazon-cognito-identity-js build: expected v6 constructors (CognitoUserPool, CognitoUser, AuthenticationDetails).'
+        )
+      }
+      return resolved
+    })
   }
   return cognitoSdkPromise
 }

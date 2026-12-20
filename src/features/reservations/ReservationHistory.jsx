@@ -1,4 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { isApiMode } from '../../config/appConfig'
+import {
+  getCurrentAuthUser,
+  signOutCognito,
+  subscribeAuthState
+} from '../../services/authService'
+import CognitoSignInForm from '../../components/common/CognitoSignInForm'
 import ConfirmDialog from '../../components/common/ConfirmDialog'
 import DataModeBadge from '../../components/common/DataModeBadge'
 import QrCodeCard from '../../components/common/QrCodeCard'
@@ -15,7 +22,34 @@ function ReservationHistory({
   onCancelWaitlist,
   onOpenSmartParking
 }) {
+  const apiMode = isApiMode()
+  const [authUser, setAuthUser] = useState(null)
+  const [authReady, setAuthReady] = useState(!apiMode)
   const [activeTab, setActiveTab] = useState('bookings')
+
+  useEffect(() => {
+    if (!apiMode) return undefined
+    let active = true
+    getCurrentAuthUser()
+      .then((user) => {
+        if (active) setAuthUser(user)
+      })
+      .finally(() => {
+        if (active) setAuthReady(true)
+      })
+    const unsubscribe = subscribeAuthState((event) => {
+      if (!active) return
+      if (event.reason === 'signed_in' && event.user) {
+        setAuthUser(event.user)
+      } else if (event.reason === 'signed_out' || event.reason === 'expired') {
+        setAuthUser(null)
+      }
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [apiMode])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [pendingCancel, setPendingCancel] = useState(null)
@@ -159,7 +193,40 @@ function ReservationHistory({
         />
       )}
 
-      <section className="history-stats history-stats-four">
+      {apiMode && !authReady ? (
+        <section className="history-empty">
+          <h3>Checking your Cognito session...</h3>
+        </section>
+      ) : apiMode && !authUser ? (
+        <section className="admin-auth-card" style={{ maxWidth: 520, margin: '20px auto' }}>
+          <h2>Sign In to View Your Reservations</h2>
+          <p className="admin-auth-sub">
+            In API mode, reservation history and cancellation require a verified
+            Amazon Cognito session so only your own bookings are accessible.
+          </p>
+          <CognitoSignInForm
+            submitLabel="Sign In to View Bookings →"
+            onSuccess={({ user }) => setAuthUser(user)}
+          />
+        </section>
+      ) : (
+        <>
+          {apiMode && authUser && (
+            <div className="cognito-status-box" style={{ marginBottom: 16 }}>
+              <span>
+                Signed in as <strong>{authUser.email || authUser.userId}</strong>
+              </span>
+              <button
+                type="button"
+                className="admin-signout-btn"
+                onClick={() => void signOutCognito('signed_out')}
+              >
+                Sign Out
+              </button>
+            </div>
+          )}
+
+          <section className="history-stats history-stats-four">
         <div>
           <span>Active Bookings</span>
           <strong className="history-green">{summary.confirmed}</strong>
@@ -195,7 +262,7 @@ function ReservationHistory({
           className={activeTab === 'waitlist' ? 'active' : ''}
           onClick={() => setActiveTab('waitlist')}
         >
-          Waitlist ({summary.waiting} active)
+          Waitlist ({apiMode ? 'Demo Only' : `${summary.waiting} active`})
         </button>
       </div>
 
@@ -363,7 +430,16 @@ function ReservationHistory({
 
       {activeTab === 'waitlist' && (
         <>
-          {filteredWaitlist.length === 0 ? (
+          {apiMode ? (
+            <div className="history-empty">
+              <h3>Waitlist is not wired to AWS API mode yet.</h3>
+              <p>
+                The deployed core API covers locations, slots, reservations,
+                recommendations, forecasts, and admin CRUD. Switch to demo mode
+                to preview the waitlist queue.
+              </p>
+            </div>
+          ) : filteredWaitlist.length === 0 ? (
             <div className="history-empty">
               <h3>No waitlist requests yet.</h3>
               <p>
@@ -457,6 +533,9 @@ function ReservationHistory({
               })}
             </div>
           )}
+        </>
+      )}
+
         </>
       )}
 
