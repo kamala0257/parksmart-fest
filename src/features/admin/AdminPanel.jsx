@@ -62,6 +62,7 @@ function AdminPanel({
   reservations = [],
   waitlist = [],
   safetyReports = [],
+  notifications = [],
   onDataChanged,
   onBack
 }) {
@@ -837,6 +838,10 @@ function AdminPanel({
           <h2>{activeWaitlistCount}</h2>
         </div>
         <div className="admin-stat">
+          <span>Unknown Bays</span>
+          <h2>{summary.unknownSlots || 0}</h2>
+        </div>
+        <div className="admin-stat">
           <span>Occupancy %</span>
           <h2>{summary.occupancyPercentage}%</h2>
         </div>
@@ -1076,6 +1081,43 @@ function AdminPanel({
                   </li>
                 ))}
               </ul>
+            </div>
+
+            <div className="admin-panel-card">
+              <h3>Zone Congestion &amp; Last Update</h3>
+              <p className="admin-card-addr">
+                Last zone refresh:{' '}
+                {locations[0]?.updatedAt
+                  ? new Date(locations[0].updatedAt).toLocaleString()
+                  : 'N/A'}
+              </p>
+              <ul className="analytics-list">
+                {locations.map((loc) => (
+                  <li key={`cong-${loc.id}`}>
+                    <span>{loc.name}</span>
+                    <strong>
+                      {loc.congestionLevel || 'Moderate'} (~
+                      {loc.estimatedWaitMinutes ?? 0}m queue)
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="admin-panel-card">
+              <h3>Recent System Alerts ({notifications.length})</h3>
+              {notifications.length === 0 ? (
+                <p className="admin-empty">No recent alerts logged.</p>
+              ) : (
+                <ul className="analytics-list">
+                  {notifications.slice(0, 5).map((ntf) => (
+                    <li key={ntf.id}>
+                      <span>{ntf.title}</span>
+                      <strong>{ntf.source || 'Simulated'}</strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         </section>
@@ -1482,143 +1524,7 @@ function AdminPanel({
                 </table>
               </div>
             )}
-            <div className="admin-panel-card">
-              <h3>FestCast Demand Outlook (18:00 Heuristic)</h3>
-              <p className="admin-card-addr">
-                Baseline heuristic (non-ML) estimate for evening peak demand.
-              </p>
-              <ul className="analytics-list">
-                {adminForecast.zones.map((z) => (
-                  <li key={`fc-${z.locationId}`}>
-                    <span>{z.locationName}</span>
-                    <strong>
-                      ~{z.predictedOccupancyPct}% ({z.riskLevel} risk)
-                    </strong>
-                  </li>
-                ))}
-              </ul>
-            </div>
           </div>
-        </section>
-      )}
-
-      {activeTab === 'cameras' && (
-        <section className="admin-section">
-          <div className="admin-gate-grid">
-            <div className="admin-panel-card">
-              <div className="admin-slots-header">
-                <div>
-                  <h2>Manage Zone Cameras</h2>
-                  <p>
-                    Attach compatible IP camera / HLS / MP4 streams per zone.
-                  </p>
-                </div>
-                <label className="admin-zone-select">
-                  Zone
-                  <select
-                    value={activeCameraZone?.id ?? ''}
-                    onChange={(e) => setCameraZoneId(e.target.value)}
-                  >
-                    {locations.map((loc) => (
-                      <option key={loc.id} value={loc.id}>
-                        {loc.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <form className="gate-walkin-form" onSubmit={handleAddCamera}>
-                <label>
-                  Camera label *
-                  <input
-                    type="text"
-                    placeholder="Example: Main Entrance Gate Cam"
-                    value={cameraName}
-                    onChange={(e) => setCameraName(e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  Stream URL (MP4 / WebM / Image Snapshot) *
-                  <input
-                    type="url"
-                    placeholder="https://example.com/stream.mp4"
-                    value={cameraUrl}
-                    onChange={(e) => setCameraUrl(e.target.value)}
-                    required
-                  />
-                </label>
-                <div className="gate-two-col">
-                  <label>
-                    Stream type
-                    <select
-                      value={cameraType}
-                      onChange={(e) => setCameraType(e.target.value)}
-                    >
-                      <option value="video">Video Stream</option>
-                      <option value="image">Image / MJPEG Snapshot</option>
-                    </select>
-                  </label>
-                  <label>
-                    Mount location
-                    <select
-                      value={cameraPosition}
-                      onChange={(e) => setCameraPosition(e.target.value)}
-                    >
-                      <option value="Entrance Gate">Entrance Gate</option>
-                      <option value="Central Driving Lane">Central Driving Lane</option>
-                      <option value="Exit Gate">Exit Gate</option>
-                    </select>
-                  </label>
-                </div>
-                <button
-                  type="submit"
-                  className="add-location-button"
-                  disabled={busy || !activeCameraZone}
-                >
-                  + Add Camera Stream
-                </button>
-              </form>
-            </div>
-
-            <div className="admin-panel-card">
-              <h2>Configured Cameras ({activeCameraZone?.cameras?.length || 0})</h2>
-              {!activeCameraZone?.cameras ||
-              activeCameraZone.cameras.length === 0 ? (
-                <p className="admin-empty">
-                  No camera streams configured for {activeCameraZone?.name}. The
-                  system honestly shows &ldquo;Camera feed unavailable&rdquo; until
-                  connected.
-                </p>
-              ) : (
-                <ul className="analytics-list">
-                  {activeCameraZone.cameras.map((cam) => (
-                    <li key={cam.id}>
-                      <div>
-                        <strong>{cam.name}</strong>
-                        <small style={{ display: 'block', color: '#64786c' }}>
-                          {cam.position} · {cam.type}
-                        </small>
-                      </div>
-                      <button
-                        type="button"
-                        className="delete-location compact-btn"
-                        disabled={busy}
-                        onClick={() => handleRemoveCamera(cam.id)}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-
-          {activeCameraZone && (
-            <ParkingCameraSection location={activeCameraZone} />
-          )}
         </section>
       )}
 
@@ -1765,6 +1671,43 @@ function AdminPanel({
                   </li>
                 ))}
               </ul>
+            </div>
+
+            <div className="admin-panel-card">
+              <h3>Zone Congestion &amp; Last Update</h3>
+              <p className="admin-card-addr">
+                Last zone refresh:{' '}
+                {locations[0]?.updatedAt
+                  ? new Date(locations[0].updatedAt).toLocaleString()
+                  : 'N/A'}
+              </p>
+              <ul className="analytics-list">
+                {locations.map((loc) => (
+                  <li key={`cong-${loc.id}`}>
+                    <span>{loc.name}</span>
+                    <strong>
+                      {loc.congestionLevel || 'Moderate'} (~
+                      {loc.estimatedWaitMinutes ?? 0}m queue)
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="admin-panel-card">
+              <h3>Recent System Alerts ({notifications.length})</h3>
+              {notifications.length === 0 ? (
+                <p className="admin-empty">No recent alerts logged.</p>
+              ) : (
+                <ul className="analytics-list">
+                  {notifications.slice(0, 5).map((ntf) => (
+                    <li key={ntf.id}>
+                      <span>{ntf.title}</span>
+                      <strong>{ntf.source || 'Simulated'}</strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         </section>
@@ -1990,7 +1933,17 @@ function AdminPanel({
                           handleSlotStatusUpdate(inspectedSlot.id, 'blocked')
                         }
                       >
-                        Report Blocked
+                        Out of Service
+                      </button>
+                      <button
+                        type="button"
+                        className="slot-btn-unknown"
+                        disabled={busy || inspectedSlot.status === 'unknown'}
+                        onClick={() =>
+                          handleSlotStatusUpdate(inspectedSlot.id, 'unknown')
+                        }
+                      >
+                        Mark Unknown (?)
                       </button>
                     </div>
                   </div>
@@ -2267,143 +2220,7 @@ function AdminPanel({
                 </div>
               )}
             </div>
-            <div className="admin-panel-card">
-              <h3>FestCast Demand Outlook (18:00 Heuristic)</h3>
-              <p className="admin-card-addr">
-                Baseline heuristic (non-ML) estimate for evening peak demand.
-              </p>
-              <ul className="analytics-list">
-                {adminForecast.zones.map((z) => (
-                  <li key={`fc-${z.locationId}`}>
-                    <span>{z.locationName}</span>
-                    <strong>
-                      ~{z.predictedOccupancyPct}% ({z.riskLevel} risk)
-                    </strong>
-                  </li>
-                ))}
-              </ul>
-            </div>
           </div>
-        </section>
-      )}
-
-      {activeTab === 'cameras' && (
-        <section className="admin-section">
-          <div className="admin-gate-grid">
-            <div className="admin-panel-card">
-              <div className="admin-slots-header">
-                <div>
-                  <h2>Manage Zone Cameras</h2>
-                  <p>
-                    Attach compatible IP camera / HLS / MP4 streams per zone.
-                  </p>
-                </div>
-                <label className="admin-zone-select">
-                  Zone
-                  <select
-                    value={activeCameraZone?.id ?? ''}
-                    onChange={(e) => setCameraZoneId(e.target.value)}
-                  >
-                    {locations.map((loc) => (
-                      <option key={loc.id} value={loc.id}>
-                        {loc.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <form className="gate-walkin-form" onSubmit={handleAddCamera}>
-                <label>
-                  Camera label *
-                  <input
-                    type="text"
-                    placeholder="Example: Main Entrance Gate Cam"
-                    value={cameraName}
-                    onChange={(e) => setCameraName(e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  Stream URL (MP4 / WebM / Image Snapshot) *
-                  <input
-                    type="url"
-                    placeholder="https://example.com/stream.mp4"
-                    value={cameraUrl}
-                    onChange={(e) => setCameraUrl(e.target.value)}
-                    required
-                  />
-                </label>
-                <div className="gate-two-col">
-                  <label>
-                    Stream type
-                    <select
-                      value={cameraType}
-                      onChange={(e) => setCameraType(e.target.value)}
-                    >
-                      <option value="video">Video Stream</option>
-                      <option value="image">Image / MJPEG Snapshot</option>
-                    </select>
-                  </label>
-                  <label>
-                    Mount location
-                    <select
-                      value={cameraPosition}
-                      onChange={(e) => setCameraPosition(e.target.value)}
-                    >
-                      <option value="Entrance Gate">Entrance Gate</option>
-                      <option value="Central Driving Lane">Central Driving Lane</option>
-                      <option value="Exit Gate">Exit Gate</option>
-                    </select>
-                  </label>
-                </div>
-                <button
-                  type="submit"
-                  className="add-location-button"
-                  disabled={busy || !activeCameraZone}
-                >
-                  + Add Camera Stream
-                </button>
-              </form>
-            </div>
-
-            <div className="admin-panel-card">
-              <h2>Configured Cameras ({activeCameraZone?.cameras?.length || 0})</h2>
-              {!activeCameraZone?.cameras ||
-              activeCameraZone.cameras.length === 0 ? (
-                <p className="admin-empty">
-                  No camera streams configured for {activeCameraZone?.name}. The
-                  system honestly shows &ldquo;Camera feed unavailable&rdquo; until
-                  connected.
-                </p>
-              ) : (
-                <ul className="analytics-list">
-                  {activeCameraZone.cameras.map((cam) => (
-                    <li key={cam.id}>
-                      <div>
-                        <strong>{cam.name}</strong>
-                        <small style={{ display: 'block', color: '#64786c' }}>
-                          {cam.position} · {cam.type}
-                        </small>
-                      </div>
-                      <button
-                        type="button"
-                        className="delete-location compact-btn"
-                        disabled={busy}
-                        onClick={() => handleRemoveCamera(cam.id)}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-
-          {activeCameraZone && (
-            <ParkingCameraSection location={activeCameraZone} />
-          )}
         </section>
       )}
 

@@ -195,17 +195,19 @@ function ParkingLotCanvas({
         ? '🚙'
         : slot.status === 'reserved'
           ? '🅿️'
-          : slot.status === 'blocked'
-            ? '⛔'
-            : slot.isAccessible
-              ? '♿'
-              : slot.isEvCharging
-                ? '⚡'
-                : slot.isFamilyDropOff
-                  ? '👨‍👩‍👧'
-                  : slot.slotCategory === 'Bike/Scooter'
-                    ? '🏍️'
-                    : 'P'
+          : slot.status === 'unknown'
+            ? '❓'
+            : slot.status === 'blocked' || slot.status === 'out_of_service'
+              ? '⛔'
+              : slot.isAccessible
+                ? '♿'
+                : slot.isEvCharging
+                  ? '⚡'
+                  : slot.isFamilyDropOff
+                    ? '👨‍👩‍👧'
+                    : slot.slotCategory === 'Bike/Scooter'
+                      ? '🏍️'
+                      : 'P'
 
     const statusLabel = isParkedHere
       ? 'Parked'
@@ -213,9 +215,11 @@ function ParkingLotCanvas({
         ? 'Yours'
         : slot.status === 'available'
           ? 'Free'
-          : slot.status === 'blocked'
-            ? 'Unavail.'
-            : slot.status.charAt(0).toUpperCase() + slot.status.slice(1)
+          : slot.status === 'unknown'
+            ? 'Unknown'
+            : slot.status === 'blocked' || slot.status === 'out_of_service'
+              ? 'Out/Svc'
+              : slot.status.charAt(0).toUpperCase() + slot.status.slice(1)
 
     return (
       <button
@@ -262,7 +266,10 @@ function ParkingLotCanvas({
           <i className="legend-selected" /> Selected
         </span>
         <span>
-          <i className="legend-blocked" /> Unavailable
+          <i className="legend-unknown" /> Unknown
+        </span>
+        <span>
+          <i className="legend-blocked" /> Out of Service
         </span>
         <span>♿ Accessible</span>
         <span>⚡ EV Charging</span>
@@ -381,6 +388,9 @@ function ParkingLotCanvas({
         <div className="parking-entrance">
           <span>
             ↓ ENTRY GATE · {location?.entrancePoint?.name || 'Main Vehicle Gate'}
+            {location?.congestionLevel === 'Heavy'
+              ? ` · CONGESTION (${location.estimatedWaitMinutes ?? 0}m)`
+              : ''}
           </span>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { getBestAlternativeExit } from '../../utils/parkingMetrics'
 import DataModeBadge from '../../components/common/DataModeBadge'
@@ -14,16 +14,26 @@ function getExitColor(exit) {
 
 function SafeExitPanel({
   locations = [],
+  initialZoneId = null,
+  initialSlotId = null,
   onBack,
   onReportExitStatus,
   onOpenEmergency
 }) {
   const [selectedZoneId, setSelectedZoneId] = useState(
-    locations[0]?.id ?? null
+    initialZoneId ?? locations[0]?.id ?? null
   )
   const [reportNote, setReportNote] = useState('')
   const [feedback, setFeedback] = useState(null)
   const [busyExitId, setBusyExitId] = useState(null)
+
+  useEffect(() => {
+    if (initialZoneId !== null && initialZoneId !== undefined) {
+      setSelectedZoneId(initialZoneId)
+    } else if (!selectedZoneId && locations[0]?.id) {
+      setSelectedZoneId(locations[0].id)
+    }
+  }, [initialZoneId, locations, selectedZoneId])
 
   const activeZone = useMemo(() => {
     if (!locations.length) return null
@@ -43,7 +53,7 @@ function SafeExitPanel({
     if (!activeZone) return []
     const landmarks = activeZone.nearbyLandmarks || []
     return [
-      `Park your vehicle and exit via the separated Pedestrian Walkway along the North-West perimeter of ${activeZone.name}.`,
+      `${initialSlotId ? `Leave your parked vehicle at Bay ${initialSlotId} and exit` : 'Park your vehicle and exit'} via the separated Pedestrian Walkway along the North-West perimeter of ${activeZone.name}.`,
       `Avoid the vehicle exit lanes (${exits.map((e) => e.name).join(' / ') || 'main vehicle gate'}) using the marked pedestrian crossing.`,
       `Walk ${activeZone.distance} toward ${activeZone.nearestEntrance || 'Main Festival Entrance'}.`,
       landmarks.length > 0
@@ -196,7 +206,7 @@ function SafeExitPanel({
                 <rect
                   x="10"
                   y="14"
-                  width="130"
+                  width="134"
                   height="38"
                   rx="8"
                   fill="#e0f2fe"
@@ -204,7 +214,7 @@ function SafeExitPanel({
                   strokeWidth="2"
                 />
                 <text
-                  x="75"
+                  x="77"
                   y="31"
                   textAnchor="middle"
                   fill="#075985"
@@ -214,13 +224,53 @@ function SafeExitPanel({
                   🚶 SAFEWALK PATH
                 </text>
                 <text
-                  x="75"
+                  x="77"
                   y="44"
                   textAnchor="middle"
                   fill="#0369a1"
                   fontSize="9"
                 >
                   To {activeZone?.nearestEntrance || 'Venue'}
+                </text>
+
+                {/* Emergency Assembly Point */}
+                <path
+                  d="M 155 212 L 56 212 L 56 125"
+                  fill="none"
+                  stroke="#d97706"
+                  strokeWidth="2.5"
+                  strokeDasharray="4 3"
+                />
+                <rect
+                  x="10"
+                  y="92"
+                  width="130"
+                  height="34"
+                  rx="7"
+                  fill="#fef3c7"
+                  stroke="#d97706"
+                  strokeWidth="1.5"
+                />
+                <text
+                  x="75"
+                  y="107"
+                  textAnchor="middle"
+                  fill="#92400e"
+                  fontSize="9"
+                  fontWeight="700"
+                >
+                  🛡️ ASSEMBLY POINT
+                </text>
+                <text
+                  x="75"
+                  y="119"
+                  textAnchor="middle"
+                  fill="#b45309"
+                  fontSize="8"
+                >
+                  {activeZone?.emergencyAssemblyPoint
+                    ? `~${activeZone.emergencyAssemblyPoint.distanceMeters}m safe zone`
+                    : 'Open grounds (demo)'}
                 </text>
 
                 {/* Parking Zone Box */}
@@ -378,6 +428,13 @@ function SafeExitPanel({
                   <li key={step}>{step}</li>
                 ))}
               </ol>
+              {activeZone?.emergencyAssemblyPoint && (
+                <p className="exit-note" style={{ marginTop: 10 }}>
+                  <strong>Emergency Assembly Point (Demo):</strong>{' '}
+                  {activeZone.emergencyAssemblyPoint.name} (~
+                  {activeZone.emergencyAssemblyPoint.distanceMeters}m from lot).
+                </p>
+              )}
             </div>
 
             <div className="safeexit-card">

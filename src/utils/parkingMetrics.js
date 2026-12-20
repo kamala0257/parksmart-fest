@@ -48,6 +48,15 @@ export function formatGeoDistance(meters) {
 }
 
 export function getZoneMetrics(location) {
+  const overrides =
+    location?.slotOverrides && typeof location.slotOverrides === 'object'
+      ? Object.values(location.slotOverrides)
+      : []
+  const unknownSlots = overrides.filter((s) => s === 'unknown').length
+  const outOfServiceSlots = overrides.filter(
+    (s) => s === 'blocked' || s === 'out_of_service'
+  ).length
+
   const totalSlots = Math.max(0, Math.floor(Number(location?.totalSlots) || 0))
   const reservedSlotIds = Array.isArray(location?.reservedSlotIds)
     ? [...new Set(location.reservedSlotIds.filter(Boolean))]
@@ -65,7 +74,15 @@ export function getZoneMetrics(location) {
     Math.min(totalSlots, Math.floor(Number(location?.occupiedSlots) || 0))
   )
   const occupiedWalkInSlots = Math.max(0, occupiedTotal - reservedSlots)
-  const availableSlots = Math.max(0, totalSlots - occupiedTotal)
+  // Critical safety rule: UNKNOWN or OUT_OF_SERVICE bays are never counted as AVAILABLE
+  const unavailableOverrideCount = Math.min(
+    Math.max(0, totalSlots - occupiedTotal),
+    unknownSlots + outOfServiceSlots
+  )
+  const availableSlots = Math.max(
+    0,
+    totalSlots - occupiedTotal - unavailableOverrideCount
+  )
   const occupancyPercentage =
     totalSlots > 0 ? Math.round((occupiedTotal / totalSlots) * 100) : 0
 
@@ -75,6 +92,8 @@ export function getZoneMetrics(location) {
     occupiedWalkInSlots,
     reservedSlots,
     reservedSlotIds,
+    unknownSlots,
+    outOfServiceSlots,
     availableSlots,
     occupancyPercentage
   }
@@ -105,6 +124,8 @@ export function getFleetSummary(locations = []) {
       summary.occupiedSlots += metrics.occupiedSlots
       summary.occupiedWalkInSlots += metrics.occupiedWalkInSlots
       summary.reservedSlots += metrics.reservedSlots
+      summary.unknownSlots += metrics.unknownSlots
+      summary.outOfServiceSlots += metrics.outOfServiceSlots
       summary.availableSlots += metrics.availableSlots
 
       if (status === 'Blocked') summary.blockedZones += 1
@@ -124,6 +145,8 @@ export function getFleetSummary(locations = []) {
       occupiedSlots: 0,
       occupiedWalkInSlots: 0,
       reservedSlots: 0,
+      unknownSlots: 0,
+      outOfServiceSlots: 0,
       availableSlots: 0,
       blockedZones: 0,
       maintenanceZones: 0,

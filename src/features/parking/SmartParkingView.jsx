@@ -8,12 +8,15 @@ import {
   getZoneMetrics,
   getZoneStatus
 } from '../../utils/parkingMetrics'
+import { LOCATION_STATUS } from '../../services/locationService'
+import { useLiveGps } from '../../hooks/useLiveGps'
 import StatusBanner from '../../components/common/StatusBanner'
 import ParkingLotCanvas, {
   buildLaneRoutePoints,
   buildTurnInstructions,
   computePolylineSegments
 } from './ParkingLotCanvas'
+import { normalizeSlotModel } from '../../services/occupancyService'
 import ParkingCameraSection from './ParkingCameraSection'
 import './SmartParkingView.css'
 
@@ -21,15 +24,18 @@ function SmartParkingView({
   location,
   locations = [],
   reservations = [],
+  initialSlotId = null,
+  liveGps = null,
   onSelectZone,
   onBack,
   onReserve,
   onViewBookings,
+  onViewExploreMap,
   onSaveParkBack,
   onReportSlotIssue,
   onOpenSafeWalk
 }) {
-  const [selectedSlotId, setSelectedSlotId] = useState(null)
+  const [selectedSlotId, setSelectedSlotId] = useState(initialSlotId || null)
   const [vehicleFilter, setVehicleFilter] = useState('All')
   const [accessibleOnly, setAccessibleOnly] = useState(false)
   const [evOnly, setEvOnly] = useState(false)
@@ -39,12 +45,15 @@ function SmartParkingView({
   const [parkBackSaved, setParkBackSaved] = useState(false)
   const [actionBanner, setActionBanner] = useState(null)
 
-  const [gpsEnabled, setGpsEnabled] = useState(false)
-  const [gpsPosition, setGpsPosition] = useState(null)
-  const [gpsError, setGpsError] = useState('')
+  const localGps = useLiveGps()
+  const gps = liveGps || localGps
+  const gpsPosition = gps.position
+  const gpsEnabled =
+    gps.status === LOCATION_STATUS.ACTIVE ||
+    gps.status === LOCATION_STATUS.REQUESTING
+  const gpsError = gps.error
   const [outdoorRouteInfo, setOutdoorRouteInfo] = useState(null)
 
-  const watchId = useRef(null)
   const rafRef = useRef(null)
   const currentLocationIdRef = useRef(location?.id)
 
@@ -72,14 +81,16 @@ function SmartParkingView({
   useEffect(() => {
     if (currentLocationIdRef.current !== location?.id) {
       currentLocationIdRef.current = location?.id
-      setSelectedSlotId(userReservedSlotIds[0] || null)
+      setSelectedSlotId(initialSlotId || userReservedSlotIds[0] || null)
       setNavigating(false)
       setProgress(0)
       setArrived(false)
       setParkBackSaved(false)
       setActionBanner(null)
+    } else if (!selectedSlotId && (initialSlotId || userReservedSlotIds[0])) {
+      setSelectedSlotId(initialSlotId || userReservedSlotIds[0])
     }
-  }, [location?.id, userReservedSlotIds])
+  }, [location?.id, initialSlotId, userReservedSlotIds, selectedSlotId])
 
   const selectedSlot = useMemo(
     () => slots.find((slot) => slot.id === selectedSlotId) || null,
@@ -137,6 +148,7 @@ function SmartParkingView({
     if (!appConfig.routingApiUrl) {
       setOutdoorRouteInfo({
         isRealRouting: false,
+        straightMeters,
         distanceText: formatGeoDistance(straightMeters),
         etaText:
           straightMeters !== null
@@ -205,9 +217,6 @@ function SmartParkingView({
 
   useEffect(() => {
     return () => {
-      if (watchId.current !== null && navigator.geolocation) {
-        navigator.geolocation.clearWatch(watchId.current)
-      }
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current)
       }
@@ -230,44 +239,10 @@ function SmartParkingView({
     )
   }
 
-  const startGpsTracking = () => {
-    if (!navigator.geolocation) {
-      setGpsError('Browser geolocation is not supported on this device.')
-      return
-    }
-    setGpsError('')
-    watchId.current = navigator.geolocation.watchPosition(
-      (position) => {
-        setGpsPosition({
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracy: Math.round(position.coords.accuracy)
-        })
-        setGpsEnabled(true)
-      },
-      (error) => {
-        setGpsError(
-          error.code === 1
-            ? 'Location permission denied. Indoor bay simulation still works below.'
-            : error.message
-        )
-        setGpsEnabled(false)
-      },
-      {
-        enableHighAccuracy: true,
-        maximumAge: 3000,
-        timeout: 15000
-      }
-    )
-  }
+  const startGpsTracking = () => gps.startTracking()
 
   const stopGpsTracking = () => {
-    if (watchId.current !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(watchId.current)
-      watchId.current = null
-    }
-    setGpsEnabled(false)
-    setGpsPosition(null)
+    gps.stopTracking()
     setOutdoorRouteInfo(null)
   }
 
@@ -361,6 +336,11 @@ function SmartParkingView({
       return acc
     },
     { available: 0, occupied: 0, reserved: 0, blocked: 0 }
+  )
+
+  const selectedSlotModel = useMemo(
+    () => (selectedSlot ? normalizeSlotModel(selectedSlot, location) : null),
+    [selectedSlot, location]
   )
 
   const selectedSlotBookedByUser =
@@ -614,8 +594,12 @@ function SmartParkingView({
                 ? `${selectedSlot.id} · ${selectedSlot.slotCategory}`
                 : 'No space selected'}
             </strong>
-            {selectedSlot && (
+            {selectedSlot && selectedSlotModel && (
               <small className="selected-meta">
+                Status: <strong>{selectedSlotModel.occupancyStatus}</strong> ·
+                Reservation: <strong>{selectedSlotModel.reservationStatus}</strong> ·
+                Source: <strong>{selectedSlotModel.dataSource}</strong>
+                {selectedSlotModel.isStale ? ' (Stale data >5m)' : ''} ·
                 Compatible: {selectedSlot.compatibleVehicles.join(', ')}
               </small>
             )}
@@ -769,39 +753,60 @@ function SmartParkingView({
 
         {gpsPosition && (
           <div className="gps-coordinates">
+            {outdoorRouteInfo &&
+              outdoorRouteInfo.straightMeters !== null &&
+              outdoorRouteInfo.straightMeters > 500 && (
+                <div className="smart-zone-alert" role="status" style={{ marginBottom: 10 }}>
+                  <strong>Outside Simulated Facility ({outdoorRouteInfo.distanceText} away):</strong>{' '}
+                  Your actual GPS is outside this simulated Anakapalle parking lot. You are{' '}
+                  <strong>not</strong> placed inside a parking bay, and lane animation remains a manual simulation.
+                  {onViewExploreMap && (
+                    <button
+                      type="button"
+                      className="smart-banner-btn"
+                      style={{ marginLeft: 10 }}
+                      onClick={onViewExploreMap}
+                    >
+                      View My GPS on Explore Map →
+                    </button>
+                  )}
+                </div>
+              )}
             <p>
-              Latitude: <strong>{gpsPosition.latitude.toFixed(6)}</strong>
+              Status: <strong>{gps.statusLabel}</strong> · Last update:{' '}
+              <strong>
+                {gpsPosition.timestamp
+                  ? new Date(gpsPosition.timestamp).toLocaleTimeString()
+                  : 'Just now'}
+              </strong>
             </p>
             <p>
-              Longitude: <strong>{gpsPosition.longitude.toFixed(6)}</strong>
+              Latitude: <strong>{gpsPosition.latitude.toFixed(6)}</strong> · Longitude:{' '}
+              <strong>{gpsPosition.longitude.toFixed(6)}</strong>
             </p>
             <p>
               Reported accuracy:{' '}
-              <strong>About {gpsPosition.accuracy} metres</strong>
+              <strong>{gps.accuracyInfo.label}</strong>
             </p>
             {outdoorRouteInfo && (
               <p>
-                Distance to parking entrance:{' '}
+                Distance to simulated entrance:{' '}
                 <strong>
                   {outdoorRouteInfo.distanceText} ({outdoorRouteInfo.etaText})
                 </strong>
               </p>
             )}
-            <span className="gps-live-label">● BROWSER GPS ACTIVE</span>
+            <span className="gps-live-label">● BROWSER GPS ACTIVE (APPROX. PHONE POSITION)</span>
             <p
               className={
-                gpsPosition.accuracy <= 20
+                gpsPosition.accuracy <= 30
                   ? 'gps-quality-good'
-                  : gpsPosition.accuracy <= 100
+                  : gpsPosition.accuracy <= 120
                     ? 'gps-quality-medium'
                     : 'gps-quality-poor'
               }
             >
-              {gpsPosition.accuracy <= 20
-                ? 'Good outdoor GPS signal (still not sufficient for exact indoor bay tracking).'
-                : gpsPosition.accuracy <= 100
-                  ? 'Moderate GPS accuracy — suitable for gate approach only.'
-                  : 'Poor GPS accuracy — move outdoors for a stronger signal.'}
+              {gps.accuracyInfo.note}
             </p>
           </div>
         )}

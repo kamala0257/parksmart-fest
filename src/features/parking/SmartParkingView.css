@@ -322,6 +322,11 @@
   border: 2px solid #64748b;
 }
 
+.legend-unknown {
+  background: #f3e8ff;
+  border: 2px dashed #7e22ce;
+}
+
 /* Realistic asphalt facility layout */
 .parking-lot {
   position: relative;
@@ -501,10 +506,18 @@
   box-shadow: 0 0 0 2px #93c5fd;
 }
 
-.parking-slot.blocked {
+.parking-slot.blocked,
+.parking-slot.out_of_service {
   border-color: #64748b;
   background: #cbd5e1;
   color: #334155;
+  cursor: not-allowed;
+}
+
+.parking-slot.unknown {
+  border: 2px dashed #7e22ce;
+  background: #f3e8ff;
+  color: #581c87;
   cursor: not-allowed;
 }
 
@@ -748,6 +761,38 @@
   color: #475569;
 }
 
+.cv-live-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.cv-live-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cv-result-summary {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #334155;
+}
+
+.cv-uncertain-list {
+  margin: 6px 0 0 18px;
+  color: #b45309;
+  font-size: 12px;
+}
+
+.cv-error-text {
+  margin-top: 6px;
+  color: #dc2626;
+  font-size: 12px;
+}
+
 .parking-actions button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -970,7 +1015,19 @@
   }
 
   .parking-lot {
-    padding: 54px 10px 54px;
+    padding: 58px 10px 58px;
+  }
+
+  .cam-mount {
+    font-size: 9px;
+    padding: 2px 6px;
+  }
+
+  .parking-exit-bar,
+  .parking-entrance {
+    max-width: calc(100% - 135px);
+    font-size: 10px;
+    padding: 4px 10px;
   }
 
   .parking-row-strip {

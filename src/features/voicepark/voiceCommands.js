@@ -171,7 +171,43 @@ export function processVoiceCommand(rawText, context = {}) {
     }
   }
 
-  // Intent 6: Demand forecast / FestCast
+  // Intent 6: ParkBack / Find Parked Vehicle
+  if (
+    text.includes('parked') ||
+    text.includes('where is my car') ||
+    text.includes('find my car') ||
+    text.includes('parkback') ||
+    text.includes('నా కారు') ||
+    text.includes('వాహనం ఎక్కడ')
+  ) {
+    return {
+      intent: 'PARKBACK',
+      response: isTelugu
+        ? 'ParkBack లో మీరు పార్క్ చేసిన బే నంబర్ మరియు తిరిగి వెళ్లే నడక మార్గాన్ని చూడవచ్చు.'
+        : 'Open ParkBack to view your saved parking bay, layout diagram, and walking directions back to your vehicle.',
+      actionRoute: '/parkback',
+      actionLabel: isTelugu ? 'ParkBack తెరవండి' : 'Open ParkBack'
+    }
+  }
+
+  // Intent 7: QueueSense / Entrance Waiting Time
+  if (
+    text.includes('queue') ||
+    text.includes('wait') ||
+    text.includes('క్యూ') ||
+    text.includes('వేచి')
+  ) {
+    return {
+      intent: 'QUEUESENSE',
+      response: isTelugu
+        ? 'QueueSense లో వివిధ ప్రవేశ ద్వారాల క్యూ పొడవు మరియు అంచనా నిరీక్షణ సమయాన్ని పోల్చండి.'
+        : 'Open QueueSense to compare entrance queue lengths and estimated waiting times across zones.',
+      actionRoute: '/queuesense',
+      actionLabel: isTelugu ? 'QueueSense తెరవండి' : 'Open QueueSense'
+    }
+  }
+
+  // Intent 8: Demand forecast / FestCast
   if (
     text.includes('predict') ||
     text.includes('forecast') ||
@@ -193,8 +229,8 @@ export function processVoiceCommand(rawText, context = {}) {
   return {
     intent: 'FALLBACK',
     response: isTelugu
-      ? 'నేను ఖాళీ పార్కింగ్, సమీప పార్కింగ్, బుకింగ్ స్థితి, మరియు రిజర్వ్ చేయడం ఎలా అనే ప్రశ్నలకు సహాయం చేయగలను.'
-      : 'I can help with: finding available parking, showing nearby parking, checking reservation status, explaining how to reserve, SafeExit status, and FestCast estimates.',
+      ? 'నేను ఖాళీ పార్కింగ్, సమీప పార్కింగ్, బుకింగ్ స్థితి, ParkBack, QueueSense, మరియు SafeExit పై సహాయం చేయగలను.'
+      : 'I can help with: available parking, nearby parking, booking status, how to reserve, ParkBack, QueueSense wait times, SafeExit, and FestCast estimates.',
     actionRoute: null
   }
 }
@@ -205,13 +241,15 @@ export function getQuickCommands(language = 'en-IN') {
       { label: 'ఖాళీ పార్కింగ్', command: 'ఖాళీ పార్కింగ్ చూపించు' },
       { label: 'దగ్గర పార్కింగ్', command: 'దగ్గరలో ఉన్న పార్కింగ్' },
       { label: 'బుకింగ్ స్థితి', command: 'నా రిజర్వేషన్ స్థితి' },
-      { label: 'ఎలా రిజర్వ్ చేయాలి', command: 'స్లాట్ ఎలా రిజర్వ్ చేయాలి' }
+      { label: 'క్యూ సమయం', command: 'క్యూ సమయం చూపించు' },
+      { label: 'నా కారు ఎక్కడ', command: 'నా కారు ఎక్కడ పార్క్ చేశాను' }
     ]
   }
   return [
     { label: 'Find available', command: 'Find available parking' },
     { label: 'Nearby parking', command: 'Show nearby parking' },
     { label: 'Booking status', command: 'Check reservation status' },
-    { label: 'How to reserve', command: 'Explain how to reserve a slot' }
+    { label: 'Entry queues', command: 'Check queue wait times' },
+    { label: 'Find my car', command: 'Where is my car parked' }
   ]
 }

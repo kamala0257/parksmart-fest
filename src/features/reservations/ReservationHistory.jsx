@@ -332,7 +332,9 @@ function ReservationHistory({
                         <button
                           type="button"
                           className="history-action-secondary"
-                          onClick={() => onOpenSmartParking(booking.locationId)}
+                          onClick={() =>
+                            onOpenSmartParking(booking.locationId, booking.slotId)
+                          }
                         >
                           View Zone
                         </button>

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { getZoneMetrics, getZoneStatus } from '../../utils/parkingMetrics'
 import DataModeBadge from '../../components/common/DataModeBadge'
 import './QueueSensePanel.css'
@@ -9,6 +9,9 @@ function QueueSensePanel({
   onReserve,
   onOpenSmartParking
 }) {
+  const [sortBy, setSortBy] = useState('wait')
+  const [onlyOpenZones, setOnlyOpenZones] = useState(false)
+
   const queueList = useMemo(() => {
     return locations
       .map((loc) => {
@@ -28,6 +31,25 @@ function QueueSensePanel({
       })
       .sort((a, b) => a.waitMinutes - b.waitMinutes)
   }, [locations])
+
+  const displayedZones = useMemo(() => {
+    const base = onlyOpenZones
+      ? queueList.filter(
+          (z) =>
+            z.zoneStatus !== 'Blocked' &&
+            z.zoneStatus !== 'Maintenance' &&
+            z.metrics.availableSlots > 0
+        )
+      : [...queueList]
+
+    if (sortBy === 'slots') {
+      return base.sort((a, b) => b.metrics.availableSlots - a.metrics.availableSlots)
+    }
+    if (sortBy === 'queue') {
+      return base.sort((a, b) => a.queueCount - b.queueCount)
+    }
+    return base.sort((a, b) => a.waitMinutes - b.waitMinutes)
+  }, [queueList, sortBy, onlyOpenZones])
 
   const fastestOpenZone = useMemo(
     () =>
@@ -94,8 +116,33 @@ function QueueSensePanel({
         </div>
       </section>
 
+      <section className="queuesense-controls" aria-label="Queue filtering and sorting">
+        <label>
+          Sort entrances by
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+            <option value="wait">Lowest Estimated Wait Time</option>
+            <option value="queue">Shortest Vehicle Queue</option>
+            <option value="slots">Most Available Capacity</option>
+          </select>
+        </label>
+
+        <label className="qs-checkbox">
+          <input
+            type="checkbox"
+            checked={onlyOpenZones}
+            onChange={(e) => setOnlyOpenZones(e.target.checked)}
+          />
+          Show only open entrances with free bays
+        </label>
+      </section>
+
       <div className="queuesense-grid">
-        {queueList.map((zone) => {
+        {displayedZones.length === 0 ? (
+          <div className="queuesense-empty">
+            No open parking entrances match the current filter.
+          </div>
+        ) : (
+          displayedZones.map((zone) => {
           const isFastest = fastestOpenZone?.id === zone.id
           const blocked =
             zone.zoneStatus === 'Blocked' || zone.zoneStatus === 'Maintenance'
@@ -175,7 +222,8 @@ function QueueSensePanel({
               </div>
             </article>
           )
-        })}
+        })
+        )}
       </div>
     </div>
   )

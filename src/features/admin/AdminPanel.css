@@ -163,7 +163,7 @@
 }
 
 .admin-stats-six {
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
 .admin-stat,
@@ -900,6 +900,10 @@
 
 .slot-btn-blocked {
   background: #475569;
+}
+
+.slot-btn-unknown {
+  background: #7e22ce;
 }
 
 .overstay-pill {

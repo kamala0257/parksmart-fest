@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { VEHICLE_CATEGORIES } from '../../data/parkingData'
 import { buildVisualSlots } from '../../utils/parkingMetrics'
 import ParkingLotCanvas from '../parking/ParkingLotCanvas'
@@ -32,7 +32,8 @@ function ParkBackPanel({
   onBack,
   onSaveParkedVehicle,
   onMarkRetrieved,
-  onOpenSafeWalk
+  onOpenSafeWalk,
+  onOpenSmartParking
 }) {
   const [locationId, setLocationId] = useState(
     locations[0]?.id ? String(locations[0].id) : ''
@@ -41,8 +42,17 @@ function ParkBackPanel({
   const [vehicleNumber, setVehicleNumber] = useState('')
   const [vehicleType, setVehicleType] = useState('Car')
   const [note, setNote] = useState('')
+  const [gpsReference, setGpsReference] = useState(null)
+  const [gpsError, setGpsError] = useState('')
+  const [gpsLoading, setGpsLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
+
+  useEffect(() => {
+    if (!locationId && locations[0]?.id) {
+      setLocationId(String(locations[0].id))
+    }
+  }, [locationId, locations])
 
   const activeParked = useMemo(
     () => parkedVehicles.filter((item) => item.status === 'Parked'),
@@ -75,6 +85,34 @@ function ParkBackPanel({
     [selectedZone]
   )
 
+  const captureOutdoorGps = () => {
+    if (!navigator.geolocation) {
+      setGpsError('Browser geolocation is not supported on this device.')
+      return
+    }
+    setGpsLoading(true)
+    setGpsError('')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsReference({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy)
+        })
+        setGpsLoading(false)
+      },
+      (err) => {
+        setGpsError(
+          err.code === 1
+            ? 'GPS permission denied. Bay number saving still works normally.'
+            : `Unable to read GPS (${err.message}).`
+        )
+        setGpsLoading(false)
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    )
+  }
+
   const handleSaveManual = async (event) => {
     event.preventDefault()
     if (!selectedZone || !onSaveParkedVehicle) return
@@ -86,7 +124,8 @@ function ParkBackPanel({
       slotId: slotId || null,
       vehicleNumber: vehicleNumber.trim(),
       vehicleType,
-      note: note.trim()
+      note: note.trim(),
+      gpsReference
     })
     setBusy(false)
 
@@ -97,6 +136,7 @@ function ParkBackPanel({
       })
       setNote('')
       setVehicleNumber('')
+      setGpsReference(null)
     } else {
       setFeedback({
         variant: 'error',
@@ -209,6 +249,17 @@ function ParkBackPanel({
               </div>
 
               <div className="parkback-active-actions">
+                {onOpenSmartParking && (
+                  <button
+                    type="button"
+                    className="parkback-secondary-btn"
+                    onClick={() =>
+                      onOpenSmartParking(record.locationId, record.slotId)
+                    }
+                  >
+                    Open Bay View
+                  </button>
+                )}
                 {onOpenSafeWalk && (
                   <button
                     type="button"
@@ -228,6 +279,14 @@ function ParkBackPanel({
                 </button>
               </div>
             </div>
+
+            {record.gpsReference && (
+              <p className="parkback-gps-ref">
+                Outdoor GPS reference saved: {record.gpsReference.latitude.toFixed(5)},{' '}
+                {record.gpsReference.longitude.toFixed(5)} (~
+                {record.gpsReference.accuracy}m accuracy · lot gate reference only)
+              </p>
+            )}
 
             {record.note && (
               <p className="parkback-note">Note: {record.note}</p>
@@ -343,6 +402,25 @@ function ParkBackPanel({
                 onChange={(e) => setNote(e.target.value)}
               />
             </label>
+
+            <div className="parkback-gps-capture">
+              <button
+                type="button"
+                className="parkback-secondary-btn"
+                disabled={gpsLoading}
+                onClick={captureOutdoorGps}
+              >
+                {gpsLoading
+                  ? 'Reading GPS...'
+                  : gpsReference
+                    ? `📍 GPS Captured (~${gpsReference.accuracy}m)`
+                    : '📍 Capture Outdoor GPS Reference (Optional)'}
+              </button>
+              <small>
+                Records lot entrance GPS reference only (not indoor bay level).
+              </small>
+              {gpsError && <span className="parkback-gps-err">{gpsError}</span>}
+            </div>
 
             <button
               type="submit"

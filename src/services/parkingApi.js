@@ -154,6 +154,29 @@ export const parkingApi = {
     return demoProvider.markAllNotificationsRead()
   },
 
+  dismissNotification(notificationId) {
+    if (isApiMode()) {
+      return apiRequest(`/notifications/${encodeURIComponent(notificationId)}`, {
+        method: 'DELETE'
+      })
+    }
+    return demoProvider.dismissNotification(notificationId)
+  },
+
+  clearAllNotifications() {
+    if (isApiMode()) {
+      return apiRequest('/notifications', { method: 'DELETE' })
+    }
+    return demoProvider.clearAllNotifications()
+  },
+
+  pushSystemAlert(payload) {
+    if (isApiMode()) {
+      return apiRequest('/notifications', { method: 'POST', body: payload })
+    }
+    return demoProvider.pushSystemAlert(payload)
+  },
+
   publishAnnouncement(payload) {
     if (isApiMode()) {
       return apiRequest('/admin/announcements', {

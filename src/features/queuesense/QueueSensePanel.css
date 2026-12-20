@@ -80,6 +80,56 @@
   color: #168653;
 }
 
+.queuesense-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px;
+  padding: 14px 18px;
+  background: #ffffff;
+  border: 1px solid #e6eee8;
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+
+.queuesense-controls > label:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #40584c;
+  min-width: 220px;
+}
+
+.queuesense-controls select {
+  padding: 9px 12px;
+  border: 1px solid #dce5dd;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #183328;
+}
+
+.qs-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #2f463a;
+  padding-bottom: 8px;
+  cursor: pointer;
+}
+
+.queuesense-empty {
+  grid-column: 1 / -1;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 28px;
+  text-align: center;
+  color: #64786c;
+}
+
 .queuesense-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -207,7 +257,57 @@
 
 @media (max-width: 820px) {
   .queuesense-summary,
-  .queuesense-grid {
+  .queuesense-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px;
+  padding: 14px 18px;
+  background: #ffffff;
+  border: 1px solid #e6eee8;
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+
+.queuesense-controls > label:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #40584c;
+  min-width: 220px;
+}
+
+.queuesense-controls select {
+  padding: 9px 12px;
+  border: 1px solid #dce5dd;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #183328;
+}
+
+.qs-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #2f463a;
+  padding-bottom: 8px;
+  cursor: pointer;
+}
+
+.queuesense-empty {
+  grid-column: 1 / -1;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 28px;
+  text-align: center;
+  color: #64786c;
+}
+
+.queuesense-grid {
     grid-template-columns: 1fr;
   }
 }

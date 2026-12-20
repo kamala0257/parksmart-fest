@@ -88,6 +88,27 @@ export const initialParkingLocations = [
     specialVehicles: ['EV-ready bay (demo)', 'Oversized van bay (demo)'],
     queueLengthVehicles: 14,
     estimatedWaitMinutes: 12,
+    pricePerHour: 40,
+    pricingNote: '₹40/hr (Simulated Demo Rate)',
+    openingHours: '06:00 AM – 11:30 PM',
+    isOpeningVerified: false,
+    isAvailabilityVerified: false,
+    alternativeEntrances: [
+      {
+        id: 'ALT-1B',
+        name: 'Bazaar Side Gate B',
+        lat: 17.6915,
+        lng: 83.0021,
+        note: 'Verified demo secondary approach road'
+      }
+    ],
+    emergencyAssemblyPoint: {
+      id: 'ASM-1',
+      name: 'Central North Open Grounds Assembly',
+      lat: 17.6924,
+      lng: 83.0031,
+      distanceMeters: 85
+    },
     reservedSlotIds: [],
     slotOverrides: {},
     exits: [
@@ -154,6 +175,19 @@ export const initialParkingLocations = [
     specialVehicles: [],
     queueLengthVehicles: 6,
     estimatedWaitMinutes: 5,
+    pricePerHour: 30,
+    pricingNote: '₹30/hr (Simulated Demo Rate)',
+    openingHours: '06:00 AM – 11:30 PM',
+    isOpeningVerified: false,
+    isAvailabilityVerified: false,
+    alternativeEntrances: [],
+    emergencyAssemblyPoint: {
+      id: 'ASM-2',
+      name: 'North Gate Plaza Assembly Lawn',
+      lat: 17.6968,
+      lng: 83.0036,
+      distanceMeters: 70
+    },
     reservedSlotIds: [],
     slotOverrides: {},
     exits: [
@@ -220,6 +254,27 @@ export const initialParkingLocations = [
     specialVehicles: ['Step-free drop-off bay (demo)', 'Family shuttle stop (demo)'],
     queueLengthVehicles: 2,
     estimatedWaitMinutes: 2,
+    pricePerHour: 0,
+    pricingNote: 'Free Festival Shuttle Hub (Demo)',
+    openingHours: '06:00 AM – 11:30 PM',
+    isOpeningVerified: false,
+    isAvailabilityVerified: false,
+    alternativeEntrances: [
+      {
+        id: 'ALT-3B',
+        name: 'Community Hall Rear Service Gate',
+        lat: 17.6886,
+        lng: 83.0087,
+        note: 'Step-free alternative entry (demo)'
+      }
+    ],
+    emergencyAssemblyPoint: {
+      id: 'ASM-3',
+      name: 'Medical Tent Courtyard Assembly',
+      lat: 17.6887,
+      lng: 83.0079,
+      distanceMeters: 60
+    },
     reservedSlotIds: [],
     slotOverrides: {},
     exits: [
@@ -286,6 +341,19 @@ export const initialParkingLocations = [
     specialVehicles: [],
     queueLengthVehicles: 11,
     estimatedWaitMinutes: 9,
+    pricePerHour: 20,
+    pricingNote: '₹20/hr (Simulated Demo Rate)',
+    openingHours: '06:30 AM – 11:00 PM',
+    isOpeningVerified: false,
+    isAvailabilityVerified: false,
+    alternativeEntrances: [],
+    emergencyAssemblyPoint: {
+      id: 'ASM-4',
+      name: 'South Transit Square Assembly',
+      lat: 17.6867,
+      lng: 82.9997,
+      distanceMeters: 90
+    },
     reservedSlotIds: [],
     slotOverrides: {},
     exits: [

@@ -22,6 +22,7 @@ import FestCastPanel from './features/festcast/FestCastPanel'
 import SafeExitPanel from './features/safeexit/SafeExitPanel'
 import QueueSensePanel from './features/queuesense/QueueSensePanel'
 import ParkBackPanel from './features/parkback/ParkBackPanel'
+import TrafficPanel from './features/traffic/TrafficPanel'
 import NotificationCenter from './features/notifications/NotificationCenter'
 import EmergencyPanel from './features/emergency/EmergencyPanel'
 import VoiceParkWidget from './features/voicepark/VoiceParkWidget'
@@ -29,6 +30,8 @@ import {
   SIMULATED_FESTIVAL_LANDMARKS,
   VEHICLE_CATEGORIES
 } from './data/parkingData'
+import { useLiveGps } from './hooks/useLiveGps'
+import { LOCATION_STATUS } from './services/locationService'
 import { parkingApi } from './services/parkingApi'
 import {
   evaluateZoneRecommendation,
@@ -42,6 +45,7 @@ function DashboardPage({
   locations,
   reservations,
   slotReadyWaitlist,
+  liveGps,
   loading,
   error,
   onRetry,
@@ -192,7 +196,12 @@ function DashboardPage({
                   type="button"
                   className="card-action-primary"
                   onClick={() =>
-                    navigate(`/smart-parking/${currentReservation.locationId}`)
+                    navigate(`/smart-parking/${currentReservation.locationId}`, {
+                      state: {
+                        from: '/',
+                        selectedSlot: currentReservation.slotId || null
+                      }
+                    })
                   }
                 >
                   Navigate to Slot
@@ -592,7 +601,9 @@ function DashboardPage({
                       className="card-action-secondary"
                       onClick={(event) => {
                         event.stopPropagation()
-                        navigate('/explore')
+                        navigate('/explore', {
+                          state: { selectedZoneId: location.id }
+                        })
                       }}
                     >
                       Explore Area
@@ -665,13 +676,70 @@ function DashboardPage({
           <span>🟣 Landmark (Demo)</span>
         </div>
 
+        <div className="dashboard-gps-bar" role="region" aria-label="Live browser GPS map control">
+          <div className="dashboard-gps-meta">
+            <strong>
+              Live GPS Location: {liveGps.statusLabel}
+            </strong>
+            <small>
+              {liveGps.position
+                ? `Lat ${liveGps.position.latitude.toFixed(6)}, Lng ${liveGps.position.longitude.toFixed(6)} · ${liveGps.accuracyInfo.label} · Updated ${new Date(liveGps.position.timestamp).toLocaleTimeString()}`
+                : 'Click "Find My Location" to plot your real device coordinates on the map.'}
+            </small>
+          </div>
+
+          <div className="dashboard-gps-actions">
+            {liveGps.status === LOCATION_STATUS.ACTIVE ? (
+              <>
+                <button
+                  type="button"
+                  className="dashboard-gps-btn-secondary"
+                  onClick={liveGps.recenterMap}
+                >
+                  Recenter on Me
+                </button>
+                <button
+                  type="button"
+                  className="dashboard-gps-btn-stop"
+                  onClick={liveGps.stopTracking}
+                >
+                  Stop GPS
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="dashboard-gps-btn-primary"
+                disabled={liveGps.status === LOCATION_STATUS.REQUESTING}
+                onClick={liveGps.startTracking}
+              >
+                {liveGps.status === LOCATION_STATUS.REQUESTING
+                  ? 'Searching GPS...'
+                  : '📍 Find My Location'}
+              </button>
+            )}
+          </div>
+
+          {liveGps.error && (
+            <div className="dashboard-gps-error" role="alert">
+              {liveGps.error}
+            </div>
+          )}
+        </div>
+
         <ParkingMap
           locations={filteredLocations}
           selectedLocationId={selectedLocationId}
           landmarks={SIMULATED_FESTIVAL_LANDMARKS}
+          userPosition={liveGps.position}
+          userTrail={liveGps.trail}
+          showUserTrail={liveGps.showTrail}
+          recenterTrigger={liveGps.recenterTrigger}
           showFacilityOverlays={true}
           onSelectLocation={(loc) => setSelectedLocationId(loc.id)}
-          onExploreZone={() => navigate('/explore')}
+          onExploreZone={(loc) =>
+            navigate('/explore', { state: { selectedZoneId: loc?.id || null } })
+          }
           onOpenSmartParking={(loc) => navigate(`/smart-parking/${loc.id}`)}
           onReserve={(loc) =>
             navigate(`/reserve/${loc.id}`, { state: { from: '/' } })
@@ -682,12 +750,17 @@ function DashboardPage({
   )
 }
 
-function FindParkingRoute({ locations }) {
+function FindParkingRoute({ locations, liveGps, onTriggerAlert }) {
   const navigate = useNavigate()
+  const routerLocation = useLocation()
+  const initialZoneId = routerLocation.state?.selectedZoneId ?? null
 
   return (
     <FindParking
       locations={locations}
+      initialZoneId={initialZoneId}
+      liveGps={liveGps}
+      onTriggerAlert={onTriggerAlert}
       onOpenSmartParking={(location) =>
         navigate(`/smart-parking/${location.id}`, {
           state: { from: '/explore' }
@@ -719,9 +792,18 @@ function FestCastRoute({ locations }) {
 
 function SafeExitRoute({ locations, onReportExitStatus }) {
   const navigate = useNavigate()
+  const routerLocation = useLocation()
+  const searchParams = new URLSearchParams(routerLocation.search)
+  const initialZoneId =
+    routerLocation.state?.locationId || searchParams.get('zone') || null
+  const initialSlotId =
+    routerLocation.state?.slotId || searchParams.get('slot') || null
+
   return (
     <SafeExitPanel
       locations={locations}
+      initialZoneId={initialZoneId}
+      initialSlotId={initialSlotId}
       onBack={() => navigate('/')}
       onReportExitStatus={onReportExitStatus}
       onOpenEmergency={() => navigate('/emergency')}
@@ -759,12 +841,44 @@ function ParkBackRoute({
       onBack={() => navigate('/')}
       onSaveParkedVehicle={onSaveParkedVehicle}
       onMarkRetrieved={onMarkRetrieved}
-      onOpenSafeWalk={() => navigate('/safe-exit')}
+      onOpenSmartParking={(locId, slotId = null) =>
+        navigate(`/smart-parking/${locId}`, {
+          state: { from: '/parkback', selectedSlot: slotId }
+        })
+      }
+      onOpenSafeWalk={(locId, slotId = null) =>
+        navigate('/safe-exit', {
+          state: { locationId: locId, slotId }
+        })
+      }
     />
   )
 }
 
-function NotificationsRoute({ notifications, onMarkRead, onMarkAllRead }) {
+function TrafficRoute({ locations, onTriggerAlert }) {
+  const navigate = useNavigate()
+  return (
+    <TrafficPanel
+      locations={locations}
+      onBack={() => navigate('/')}
+      onTriggerAlert={onTriggerAlert}
+      onOpenSmartParking={(locId) =>
+        navigate(`/smart-parking/${locId}`, { state: { from: '/traffic' } })
+      }
+      onReserve={(locId) =>
+        navigate(`/reserve/${locId}`, { state: { from: '/traffic' } })
+      }
+    />
+  )
+}
+
+function NotificationsRoute({
+  notifications,
+  onMarkRead,
+  onMarkAllRead,
+  onDismissNotification,
+  onClearAll
+}) {
   const navigate = useNavigate()
   return (
     <NotificationCenter
@@ -772,6 +886,8 @@ function NotificationsRoute({ notifications, onMarkRead, onMarkAllRead }) {
       onBack={() => navigate('/')}
       onMarkRead={onMarkRead}
       onMarkAllRead={onMarkAllRead}
+      onDismissNotification={onDismissNotification}
+      onClearAll={onClearAll}
       onOpenZone={(locId) =>
         navigate(`/smart-parking/${locId}`, {
           state: { from: '/notifications' }
@@ -798,6 +914,7 @@ function EmergencyRoute({ locations, safetyReports, onSubmitReport }) {
 function SmartParkingRoute({
   locations,
   reservations,
+  liveGps,
   onSaveParkBack,
   onReportSlotIssue
 }) {
@@ -808,6 +925,9 @@ function SmartParkingRoute({
   const activeLocation = locations.find(
     (loc) => String(loc.id) === String(locationId)
   )
+  const searchParams = new URLSearchParams(routerLocation.search)
+  const initialSlotId =
+    routerLocation.state?.selectedSlot || searchParams.get('slot') || null
   const backPath = routerLocation.state?.from || '/'
 
   return (
@@ -815,6 +935,9 @@ function SmartParkingRoute({
       location={activeLocation || null}
       locations={locations}
       reservations={reservations}
+      initialSlotId={initialSlotId}
+      liveGps={liveGps}
+      onViewExploreMap={() => navigate('/explore')}
       onSelectZone={(nextId) =>
         navigate(`/smart-parking/${nextId}`, {
           replace: true,
@@ -825,7 +948,11 @@ function SmartParkingRoute({
       onViewBookings={() => navigate('/reservations')}
       onSaveParkBack={onSaveParkBack}
       onReportSlotIssue={onReportSlotIssue}
-      onOpenSafeWalk={() => navigate('/safe-exit')}
+      onOpenSafeWalk={(locId, slotId = null) =>
+        navigate('/safe-exit', {
+          state: { locationId: locId, slotId }
+        })
+      }
       onReserve={(slot) => {
         if (!activeLocation) return
         navigate(`/reserve/${activeLocation.id}`, {
@@ -915,9 +1042,9 @@ function ReservationsHistoryRoute({
       }
       onCancelReservation={onCancelReservation}
       onCancelWaitlist={onCancelWaitlist}
-      onOpenSmartParking={(locId) =>
+      onOpenSmartParking={(locId, slotId = null) =>
         navigate(`/smart-parking/${locId}`, {
-          state: { from: '/reservations' }
+          state: { from: '/reservations', selectedSlot: slotId }
         })
       }
     />
@@ -929,6 +1056,7 @@ function AdminRoute({
   reservations,
   waitlist,
   safetyReports,
+  notifications,
   onDataChanged
 }) {
   const navigate = useNavigate()
@@ -941,6 +1069,7 @@ function AdminRoute({
       reservations={reservations}
       waitlist={waitlist}
       safetyReports={safetyReports}
+      notifications={notifications}
       onDataChanged={onDataChanged}
       onBack={() => navigate(backPath)}
     />
@@ -1120,6 +1249,29 @@ function App() {
     }
   }, [])
 
+  const handleDismissNotification = useCallback(async (notificationId) => {
+    const res = await parkingApi.dismissNotification(notificationId)
+    if (res.ok && Array.isArray(res.data)) {
+      setNotifications(res.data)
+    }
+  }, [])
+
+  const handleClearAllNotifications = useCallback(async () => {
+    const res = await parkingApi.clearAllNotifications()
+    if (res.ok && Array.isArray(res.data)) {
+      setNotifications(res.data)
+    }
+  }, [])
+
+  const handleTriggerAlert = useCallback(async (payload) => {
+    const res = await parkingApi.pushSystemAlert(payload)
+    if (res.ok && Array.isArray(res.data)) {
+      setNotifications(res.data)
+    }
+  }, [])
+
+  const liveGps = useLiveGps({ onErrorAlert: handleTriggerAlert })
+
   const handleSaveParkBack = useCallback(
     async (payload) => {
       const res = await parkingApi.saveParkedVehicle(payload)
@@ -1181,6 +1333,7 @@ function App() {
                 locations={locations}
                 reservations={reservations}
                 slotReadyWaitlist={slotReadyWaitlist}
+                liveGps={liveGps}
                 loading={loading}
                 error={loadError}
                 onRetry={loadData}
@@ -1191,11 +1344,32 @@ function App() {
           />
           <Route
             path="/explore"
-            element={<FindParkingRoute locations={locations} />}
+            element={
+              <FindParkingRoute
+                locations={locations}
+                liveGps={liveGps}
+                onTriggerAlert={handleTriggerAlert}
+              />
+            }
           />
           <Route
             path="/find"
-            element={<FindParkingRoute locations={locations} />}
+            element={
+              <FindParkingRoute
+                locations={locations}
+                liveGps={liveGps}
+                onTriggerAlert={handleTriggerAlert}
+              />
+            }
+          />
+          <Route
+            path="/traffic"
+            element={
+              <TrafficRoute
+                locations={locations}
+                onTriggerAlert={handleTriggerAlert}
+              />
+            }
           />
           <Route
             path="/smart-parking"
@@ -1213,6 +1387,7 @@ function App() {
               <SmartParkingRoute
                 locations={locations}
                 reservations={reservations}
+                liveGps={liveGps}
                 onSaveParkBack={handleSaveParkBack}
                 onReportSlotIssue={handleSubmitSafetyReport}
               />
@@ -1277,6 +1452,8 @@ function App() {
                 notifications={notifications}
                 onMarkRead={handleMarkNotificationRead}
                 onMarkAllRead={handleMarkAllNotificationsRead}
+                onDismissNotification={handleDismissNotification}
+                onClearAll={handleClearAllNotifications}
               />
             }
           />
@@ -1298,6 +1475,7 @@ function App() {
                 reservations={reservations}
                 waitlist={waitlist}
                 safetyReports={safetyReports}
+                notifications={notifications}
                 onDataChanged={applyResultSlices}
               />
             }

@@ -29,6 +29,11 @@ import {
 } from '../utils/parkingMetrics.js'
 import { getArrivalEpoch, isReservationExpired } from '../utils/analytics.js'
 import { forecastDemand } from '../features/festcast/festcastEngine.js'
+import {
+  ALERT_SOURCES,
+  maybeTriggerBrowserAlert,
+  normalizeNotification
+} from './notificationService.js'
 
 function ok(data, meta = {}) {
   return {
@@ -71,26 +76,33 @@ function pushNotification({
   message,
   locationId = null,
   bookingId = null,
-  dedupeKey = null
+  dedupeKey = null,
+  category = null,
+  priority = null,
+  source = ALERT_SOURCES.SIMULATED
 }) {
   const existing = loadNotifications()
   if (dedupeKey && existing.some((item) => item.dedupeKey === dedupeKey)) {
     return existing
   }
   const entry = {
-    id: `NTF-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-    type,
-    title,
-    message,
-    locationId,
-    bookingId,
+    ...normalizeNotification({
+      type,
+      title,
+      message,
+      category,
+      priority,
+      source,
+      locationId,
+      bookingId
+    }),
     dedupeKey,
     read: false,
-    channel: 'in-app-local',
-    createdAt: new Date().toISOString()
+    channel: 'in-app-local'
   }
   const next = [entry, ...existing].slice(0, 120)
   saveNotifications(next)
+  maybeTriggerBrowserAlert(entry)
   return next
 }
 
@@ -1014,6 +1026,32 @@ export const demoProvider = {
     return ok(notifications)
   },
 
+  async dismissNotification(notificationId) {
+    const next = loadNotifications().filter((item) => item.id !== notificationId)
+    saveNotifications(next)
+    return ok(next)
+  },
+
+  async clearAllNotifications() {
+    saveNotifications([])
+    return ok([])
+  },
+
+  async pushSystemAlert(payload) {
+    const next = pushNotification({
+      type: payload?.type || 'SYSTEM_ALERT',
+      title: payload?.title || 'ParkSmart Alert',
+      message: payload?.message || '',
+      category: payload?.category || null,
+      priority: payload?.priority || 'medium',
+      source: payload?.source || ALERT_SOURCES.SIMULATED,
+      locationId: payload?.locationId ?? null,
+      bookingId: payload?.bookingId ?? null,
+      dedupeKey: payload?.dedupeKey ?? null
+    })
+    return ok(next)
+  },
+
   async publishAnnouncement(payload) {
     const title = String(payload?.title || '').trim()
     const message = String(payload?.message || '').trim()
@@ -1162,7 +1200,14 @@ export const demoProvider = {
   },
 
   async updateSlotStatus(locationId, slotId, status, note = '') {
-    const allowed = ['available', 'occupied', 'reserved', 'blocked']
+    const allowed = [
+      'available',
+      'occupied',
+      'reserved',
+      'blocked',
+      'unknown',
+      'out_of_service'
+    ]
     if (!allowed.includes(status)) {
       return fail('INVALID_SLOT_STATUS', `Invalid slot status: ${status}.`, 400)
     }

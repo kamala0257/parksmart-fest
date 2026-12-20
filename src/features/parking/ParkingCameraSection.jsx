@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import {
   CV_EVENT_TYPES,
   DEFAULT_CONFIDENCE_THRESHOLD,
-  getVisionPipelineStatus
+  getVisionPipelineStatus,
+  normalizeVisionFrame
 } from '../../services/visionPipeline'
 import './SmartParkingView.css'
 
@@ -30,6 +31,9 @@ function ParkingCameraSection({ location }) {
   const containerRef = useRef(null)
   const [selectedCameraId, setSelectedCameraId] = useState('')
   const [streamError, setStreamError] = useState(false)
+  const [cvResult, setCvResult] = useState(null)
+  const [cvLoading, setCvLoading] = useState(false)
+  const [cvError, setCvError] = useState('')
 
   const cameras = useMemo(() => {
     const zoneCameras = Array.isArray(location?.cameras) ? location.cameras : []
@@ -58,6 +62,41 @@ function ParkingCameraSection({ location }) {
       }),
     [cameras]
   )
+
+  const fetchCvFrame = useCallback(async () => {
+    if (!appConfig.cvApiUrl || !location?.id || !activeCamera?.id) {
+      setCvResult(null)
+      setCvError('')
+      return
+    }
+    setCvLoading(true)
+    setCvError('')
+    try {
+      const separator = appConfig.cvApiUrl.includes('?') ? '&' : '?'
+      const endpoint = `${appConfig.cvApiUrl}${separator}locationId=${encodeURIComponent(location.id)}&cameraId=${encodeURIComponent(activeCamera.id)}`
+      const response = await fetch(endpoint)
+      if (!response.ok) {
+        throw new Error(`CV endpoint returned HTTP ${response.status}`)
+      }
+      const payload = await response.json()
+      const normalized = normalizeVisionFrame(payload, DEFAULT_CONFIDENCE_THRESHOLD)
+      setCvResult(normalized)
+    } catch (err) {
+      setCvResult(null)
+      setCvError(err?.message || 'Failed to query CV occupancy endpoint.')
+    } finally {
+      setCvLoading(false)
+    }
+  }, [location?.id, activeCamera?.id])
+
+  useEffect(() => {
+    if (visionStatus.ready) {
+      fetchCvFrame()
+    } else {
+      setCvResult(null)
+      setCvError('')
+    }
+  }, [visionStatus.ready, fetchCvFrame])
 
   const handleFullscreen = () => {
     const el = containerRef.current
@@ -197,6 +236,47 @@ function ParkingCameraSection({ location }) {
             Privacy: <strong>{visionStatus.privacyPolicy}</strong>
           </span>
         </div>
+
+        {visionStatus.ready && (
+          <div className="cv-live-box">
+            <div className="cv-live-actions">
+              <strong>Connected CV Frame Analysis</strong>
+              <button
+                type="button"
+                className="camera-fullscreen-btn"
+                disabled={cvLoading}
+                onClick={fetchCvFrame}
+              >
+                {cvLoading ? 'Polling CV...' : 'Poll Live CV Frame'}
+              </button>
+            </div>
+            {cvError && <p className="cv-error-text">{cvError}</p>}
+            {cvResult && (
+              <div className="cv-result-summary">
+                <p>
+                  Confident detections: <strong>{cvResult.events.length}</strong> ·{' '}
+                  Uncertain detections for review:{' '}
+                  <strong>{cvResult.uncertainDetections.length}</strong> ·{' '}
+                  Avg confidence:{' '}
+                  <strong>
+                    {cvResult.averageConfidence !== null
+                      ? `${Math.round(cvResult.averageConfidence * 100)}%`
+                      : 'N/A'}
+                  </strong>
+                </p>
+                {cvResult.uncertainDetections.length > 0 && (
+                  <ul className="cv-uncertain-list">
+                    {cvResult.uncertainDetections.map((item, idx) => (
+                      <li key={`${item.slotId || 'evt'}-${idx}`}>
+                        Bay {item.slotId || 'General'}: {item.eventType} ({item.reason})
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </section>
   )

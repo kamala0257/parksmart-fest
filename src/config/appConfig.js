@@ -28,7 +28,16 @@ export const appConfig = {
     .replace(/\/+$/, ''),
   apiTimeoutMs: parsePositiveInt(rawEnv.VITE_API_TIMEOUT_MS, 10000),
   apiRetries: parsePositiveInt(rawEnv.VITE_API_RETRIES, 1),
+  geocodingApiUrl: String(rawEnv.VITE_GEOCODING_API_URL || '')
+    .trim()
+    .replace(/\/+$/, ''),
+  parkingSearchApiUrl: String(rawEnv.VITE_PARKING_SEARCH_API_URL || '')
+    .trim()
+    .replace(/\/+$/, ''),
   routingApiUrl: String(rawEnv.VITE_ROUTING_API_URL || '')
+    .trim()
+    .replace(/\/+$/, ''),
+  trafficApiUrl: String(rawEnv.VITE_TRAFFIC_API_URL || '')
     .trim()
     .replace(/\/+$/, ''),
   cvApiUrl: String(rawEnv.VITE_CV_API_URL || '')

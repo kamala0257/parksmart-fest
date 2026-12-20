@@ -947,3 +947,136 @@ footer p {
     white-space: normal;
   }
 }
+
+/* Live Browser GPS Pulsing Blue Marker & Heading Arrow */
+.ps-gps-div-icon {
+  background: transparent;
+  border: none;
+}
+
+.ps-gps-pin {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ps-gps-pulse {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(37, 99, 235, 0.28);
+  animation: psGpsPulse 1.8s ease-out infinite;
+}
+
+.ps-gps-dot {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.4);
+}
+
+.ps-gps-heading {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  margin-left: -5px;
+  font-size: 10px;
+  line-height: 1;
+  color: #1d4ed8;
+  transform-origin: 5px 21px;
+  text-shadow: 0 0 2px #ffffff;
+}
+
+@keyframes psGpsPulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.dashboard-gps-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #bfdbfe;
+  box-shadow: 0 3px 12px rgba(37, 99, 235, 0.06);
+}
+
+.dashboard-gps-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  color: #1e293b;
+}
+
+.dashboard-gps-meta small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.dashboard-gps-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dashboard-gps-btn-primary {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dashboard-gps-btn-secondary {
+  padding: 8px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dashboard-gps-btn-stop {
+  padding: 8px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fff1f2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dashboard-gps-error {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 12px;
+}

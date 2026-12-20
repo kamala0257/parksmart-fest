@@ -188,6 +188,23 @@ export function normalizeParkingLocation(location, defaultsById = new Map()) {
         Number(location.estimatedWaitMinutes ?? base.estimatedWaitMinutes ?? 0) || 0
       )
     ),
+    pricePerHour:
+      location.pricePerHour !== undefined
+        ? Number(location.pricePerHour)
+        : base.pricePerHour ?? null,
+    pricingNote:
+      location.pricingNote || base.pricingNote || 'Rate unverified (Demo)',
+    openingHours:
+      location.openingHours || base.openingHours || '06:00 AM – 11:30 PM',
+    isOpeningVerified:
+      location.isOpeningVerified ?? base.isOpeningVerified ?? false,
+    isAvailabilityVerified:
+      location.isAvailabilityVerified ?? base.isAvailabilityVerified ?? false,
+    alternativeEntrances: Array.isArray(location.alternativeEntrances)
+      ? location.alternativeEntrances
+      : base.alternativeEntrances || [],
+    emergencyAssemblyPoint:
+      location.emergencyAssemblyPoint || base.emergencyAssemblyPoint || null,
     reservedSlotIds,
     reservedCount,
     slotOverrides:

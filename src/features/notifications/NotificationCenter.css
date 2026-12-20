@@ -99,6 +99,57 @@
   cursor: not-allowed;
 }
 
+.ntf-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ntf-clear-btn {
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.ntf-priority-pill,
+.ntf-source-pill {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.ntf-priority-pill.priority-high {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.ntf-priority-pill.priority-medium {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.ntf-priority-pill.priority-low {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.ntf-source-pill {
+  background: #fff7ed;
+  color: #9a3412;
+  border: 1px solid #fed7aa;
+}
+
+.ntf-btn-dismiss {
+  padding: 6px 11px;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  background: #fff1f2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .ntf-empty {
   background: #ffffff;
   border: 1px solid #e6eee8;

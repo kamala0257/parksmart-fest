@@ -611,6 +611,141 @@
   cursor: pointer;
 }
 
+.gps-tracker-card {
+  background: #ffffff;
+  border: 1px solid #bfdbfe;
+  border-radius: 14px;
+  padding: 20px 24px;
+  margin-bottom: 18px;
+  box-shadow: 0 4px 18px rgba(37, 99, 235, 0.06);
+}
+
+.gps-tracker-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.gps-tracker-top h2 {
+  margin: 4px 0;
+  font-size: 20px;
+}
+
+.gps-tracker-top p {
+  font-size: 13px;
+  color: #52675b;
+}
+
+.nearme-primary-btn {
+  padding: 10px 15px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gps-stop-btn {
+  padding: 9px 13px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fff1f2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gps-telemetry-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.gps-telemetry-strip span {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 3px;
+}
+
+.gps-telemetry-strip strong {
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.parking-search-five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.explore-route-compare {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  margin-bottom: 14px;
+  font-size: 12px;
+  color: #166534;
+}
+
+.explore-route-compare strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.explore-route-compare p {
+  margin: 2px 0;
+}
+
+.distribution-alert-box {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  font-size: 13px;
+  color: #78350f;
+}
+
+.distribution-alert-box ul {
+  margin: 8px 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.inline-redirect-btn {
+  border: none;
+  background: transparent;
+  color: #1d4ed8;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+@media (max-width: 1100px) {
+  .parking-search-five {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .gps-telemetry-strip,
+  .parking-search-five {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 980px) {
   .explore-workspace {
     grid-template-columns: 1fr;
@@ -636,5 +771,347 @@
 
   .crowdflow-banner {
     align-items: flex-start;
+  }
+}
+
+.explorer-mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.explorer-mode-tabs button {
+  padding: 9px 15px;
+  border-radius: 9px;
+  border: 1px solid #dce5dd;
+  background: #ffffff;
+  color: #40584c;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.explorer-mode-tabs button.active {
+  background: #168653;
+  border-color: #168653;
+  color: #ffffff;
+}
+
+.dual-location-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.location-input-card {
+  background: #ffffff;
+  border: 1px solid #dce5dd;
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.04);
+}
+
+.loc-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.loc-card-head h2 {
+  font-size: 18px;
+  margin: 4px 0 0;
+}
+
+.gps-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.gps-pill.pill-live {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.gps-pill.pill-dest {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.gps-mini-readout {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+
+.low-acc-text {
+  display: block;
+  color: #b45309;
+  margin-top: 3px;
+}
+
+.manual-place-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #40584c;
+}
+
+.inline-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.inline-input-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.dest-category-hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: #64786c;
+}
+
+.hint-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid #dce5dd;
+  background: #f8fbf9;
+  color: #2f463a;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hint-chip.demo-chip {
+  border-color: #fed7aa;
+  background: #fff7ed;
+  color: #9a3412;
+}
+
+.place-suggestion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 10px;
+  max-height: 185px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.place-suggestion-item {
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.place-suggestion-item.is-picked,
+.place-suggestion-item:hover {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.place-suggestion-item strong {
+  display: block;
+  font-size: 12px;
+  color: #0f172a;
+}
+
+.place-suggestion-item small {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.active-point-chip {
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 12px;
+}
+
+.active-point-chip.dest-chip {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.parking-search-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.univ-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.univ-rec-card {
+  background: #ffffff;
+  border: 1px solid #dce5dd;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.univ-rec-card span {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  color: #168653;
+  letter-spacing: 0.7px;
+  margin-bottom: 5px;
+}
+
+.univ-rec-card strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.univ-rec-card small {
+  color: #64786c;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.journey-leg-box {
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.journey-leg-box.leg-drive {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+}
+
+.journey-leg-box.leg-walk {
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  color: #115e59;
+}
+
+.leg-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  margin-bottom: 4px;
+}
+
+.journey-leg-box strong {
+  display: block;
+  font-size: 15px;
+}
+
+.journey-leg-box small {
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.univ-traffic-notice {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 11px;
+  margin-bottom: 12px;
+}
+
+.univ-fac-facts {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #f8fbf9;
+  border: 1px solid #e6eee8;
+  font-size: 12px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.univ-fac-facts small {
+  color: #64786c;
+  font-size: 11px;
+}
+
+.location-diagnostics-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  font-size: 11px;
+  color: #334155;
+}
+
+.location-diagnostics-box strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: #0f172a;
+}
+
+.diagnostics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 14px;
+}
+
+@media (max-width: 720px) {
+  .diagnostics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1060px) {
+  .dual-location-grid,
+  .univ-highlights-grid,
+  .parking-search-four {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .dual-location-grid,
+  .univ-highlights-grid,
+  .parking-search-four {
+    grid-template-columns: 1fr;
   }
 }

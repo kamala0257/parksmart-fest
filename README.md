@@ -11,14 +11,13 @@ During large festivals and public events, visitors waste time circling congested
 ## Key Features
 
 1. **Smart Parking Dashboard (`/`)** — Welcome & quick reservation card, real-time-ready KPIs (Total Zones, Total Slots, Available, Occupied, Reserved, Occupancy %), Top Recommended & Nearby highlights, searchable/filterable zones, and interactive overview map inside a sticky single-line `AppShell` with mobile drawer navigation.
-2. **Explore Parking (`/explore` & `/find`)** — Interactive OpenStreetMap + Leaflet visual facility explorer displaying lot boundaries, entrance/exit markers, nearby landmarks, surrounding roads, route-to-entrance (OSRM API when `VITE_ROUTING_API_URL` is configured, or illustrative straight-line fallback), CrowdFlow rankings with explanations, and AccessPark filters.
-3. **Smart Navigation & Live Camera (`/smart-parking/:locationId`)** — Realistic dark-asphalt bird's-eye `ParkingLotCanvas` with Green/Red/Blue/Yellow/Grey bay indicators, EV (`⚡`) & AccessPark badges, surrounding road boundaries, camera location pins, lane-by-lane animated vehicle navigation HUD, outdoor-only browser GPS distance-to-gate, **ParkBack** spot saving, **SlotGuard** unauthorized-occupation/blocked-lane reporting, and `ParkingCameraSection` with Computer Vision pipeline contract (`visionPipeline.js`).
-4. **ParkBack (`/parkback`) & Smart Reservations (`/reserve/:locationId` & `/reservations`)** — Live zone & slot selector, Two-Wheeler / Four-Wheeler / EV / Special filters, scannable pure-JS SVG **QR Check-In Pass**, **Smart Parking Waitlist** with live queue position, and **ParkBack** saved bay viewer with walk-back schematic & vehicle retrieval tracking.
-5. **CrowdFlow + EV Finder + AccessPark (`/find`)** — Explainable rule-based recommendations ranked by open capacity, dynamic simulated congestion, walking distance, entrance proximity, vehicle compatibility, EV charging bays, accessible bays, family drop-off, and special vehicle bays.
-6. **FestCast (`/festcast`), QueueSense (`/queuesense`) & SafeWalk / SafeExit (`/safe-exit`)** — Baseline demand estimation heuristic (explicitly NOT trained AI/ML), entrance queue & estimated wait monitor with alternative entrance recommendations, separated **SafeWalk** pedestrian path to the venue, exit congestion/blocked-exit reporting, and configurable emergency desk contacts (`/emergency`).
-8. **Smart Notification Center (`/notifications`)** — Read/unread in-app notifications for reservation confirmations, cancellations, waitlist openings, arrival reminders, zone status changes, safety updates, and admin announcements (prepared for future **AWS SNS** integration).
-9. **VoicePark (floating widget)** — Bilingual **English (`en-IN`) & Telugu (`te-IN`)** assistant using browser `SpeechRecognition` / `speechSynthesis` with graceful quick-command chips and text input fallback for unsupported browsers.
-10. **Admin Dashboard (`/admin`)** — Cognito-ready Sign-In screen (local demo session explicitly marked insecure for production), 9 tabs: Zones & Congestion, **Gate & QR Check-In** (booking verification, duplicate/expired/cancelled block, walk-in entry, currently parked check-out, overdue release), **Festival Parking Analytics** (strictly from actual stored records), Individual Slots, Reservations, **Waitlist**, **Safety & Announcements**, Add/Edit Zone, and Activity Log.
+2. **Universal Destination Parking Discovery & Live GPS (`/explore` & `/find`)** — Works for **any city or destination worldwide** with two independent location inputs: **Current / Starting Location** (live browser `watchPosition` GPS with pulsing directional marker, accuracy circle, & trail — or editable manual place/coordinate entry) and **Destination Search** (airports, malls, hospitals, railway stations, or custom addresses via Nominatim/Overpass or configurable AWS API proxies). Displays Distance to Destination, Driving Distance, Two-Leg Journey routes (**Drive to Facility** + **Walk to Destination**), 4-way Recommendations (**Best Overall**, **Closest**, **Cheapest Known Price**, **Most Verified Availability**), and explicitly labels unverified slot data as `"Availability unknown"`, keeping Anakapalle zones cleanly separated in a dedicated Demo tab.
+3. **Corridor Traffic & Smart Congestion Reduction (`/traffic`)** — Color-coded corridor congestion map (Green flowing, Orange moderate, Red heavy, Dark red severe), configurable demo scenarios (no random fake traffic), verified-only road incident display, Fastest vs Least-Congested approach selector, and overflow distribution recommendations (`trafficService.js` + `routingService.js`).
+4. **Smart Navigation & Canonical Occupancy (`/smart-parking/:locationId`)** — Realistic dark-asphalt bird's-eye `ParkingLotCanvas` rendering numbered bays (`AVAILABLE`, `OCCUPIED`, `RESERVED`, `UNKNOWN`, `OUT_OF_SERVICE`), EV (`⚡`) & AccessPark badges, surrounding road boundaries, camera location pins, lane-by-lane animated vehicle navigation HUD, canonical occupancy metadata (`occupancyService.js`, never treating `UNKNOWN` as `AVAILABLE`), ParkBack spot saving, SlotGuard reporting, and `ParkingCameraSection` with CV inference polling (`visionPipeline.js`).
+5. **ParkBack (`/parkback`), QueueSense (`/queuesense`) & Smart Reservations (`/reserve/:locationId` & `/reservations`)** — Saved bay locator with optional outdoor GPS reference & walk-back schematic, entrance queue wait-time sorting & filtering, unique `PSF-YYYYMMDD-XXXXXX` booking IDs, SVG **QR Check-In Pass**, and FIFO **Waitlist** queue.
+6. **FestCast (`/festcast`), SafeWalk / SafeExit + Assembly Points (`/safe-exit`) & Emergency (`/emergency`)** — Explainable baseline demand heuristic (explicitly NOT trained AI/ML), separated SafeWalk pedestrian path + Emergency Assembly Points on SVG schematic, blocked-exit reporting, and configurable emergency contacts.
+7. **Smart Notification Center (`/notifications`) & VoicePark** — Category filters (`Traffic & Queue`, `Parking & Slots`, `Reservations`, `GPS & System`), priority (`HIGH`/`MEDIUM`/`LOW`), explicit provenance badges (`Simulated` / `Provider-reported` / `Backend-reported`), dismiss & clear all, optional browser notification permission, AWS SNS adapter prep, and bilingual English/Telugu **VoicePark** assistant.
+8. **Admin Dashboard (`/admin`)** — Cognito-ready Sign-In screen, fleet KPIs including **Unknown Bays**, Visual Slots controls (`available`, `occupied`, `reserved`, `blocked`, `unknown`), Gate & QR check-in/out + overdue reservation release, QueueSense adjustments, Cameras & CV configuration, real stored-data analytics, congestion overview, recent alerts, and activity log.
 
 ## Architecture
 
@@ -40,7 +39,9 @@ parksmart-fest/
 ├── src/
 │   ├── App.jsx / App.css / index.css / main.jsx
 │   ├── config/appConfig.js
-│   ├── data/parkingData.js
+│   ├── data/
+│   │   ├── demoTrafficData.js
+│   │   └── parkingData.js
 │   ├── utils/
 │   │   ├── analytics.js
 │   │   ├── parkingMetrics.js
@@ -48,8 +49,13 @@ parksmart-fest/
 │   ├── services/
 │   │   ├── apiClient.js
 │   │   ├── demoProvider.js
+│   │   ├── locationService.js
+│   │   ├── notificationService.js
+│   │   ├── occupancyService.js
 │   │   ├── parkingApi.js
+│   │   ├── routingService.js
 │   │   ├── storageService.js
+│   │   ├── trafficService.js
 │   │   └── visionPipeline.js
 │   ├── components/
 │   │   ├── common/ (DataModeBadge, StatusBanner, ConfirmDialog, QrCodeCard)
@@ -66,6 +72,7 @@ parksmart-fest/
 │       ├── recommendations/FindParking.jsx
 │       ├── reservations/ (ReservationPanel.jsx, ReservationHistory.jsx)
 │       ├── safeexit/ (SafeExitPanel.jsx, SafeExitPanel.css)
+│       ├── traffic/ (TrafficPanel.jsx, TrafficPanel.css)
 │       └── voicepark/ (voiceCommands.js, VoiceParkWidget.jsx)
 ├── backend/
 │   ├── package.json / README.md
@@ -102,13 +109,19 @@ node tests/runUnitTests.mjs
 
 Covers domain metrics, booking validation, slot layout, double-booking conflict protection (simulated conditional DynamoDB transaction), cancellation, CrowdFlow ranking, FestCast baseline heuristic, SafeExit alternative routing, VoicePark English + Telugu intent parsing, and backend auth/validators.
 
-## AWS Integration & Deployment
+## AWS Integration & Handover Documentation
 
-See the prepared documentation (no AWS resources were created):
+See the prepared handover and architecture documents (no AWS resources were created):
+- [HANDOVER_TO_AWS_DEVELOPER.md](HANDOVER_TO_AWS_DEVELOPER.md)
+- [AWS_SETUP_GUIDE.md](AWS_SETUP_GUIDE.md)
+- [API_CONTRACTS.md](API_CONTRACTS.md)
+- [DATA_MODELS.md](DATA_MODELS.md)
 - [docs/AWS_ARCHITECTURE.md](docs/AWS_ARCHITECTURE.md)
-- [docs/API_CONTRACT.md](docs/API_CONTRACT.md)
-- [docs/DYNAMODB_MODELS.md](docs/DYNAMODB_MODELS.md)
 - [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)
+
+## Screenshots
+
+Run `npm run dev` locally to capture live browser screenshots of Dashboard (`/`), Near-Me GPS Explorer (`/explore`), Corridor Traffic & Route Advisor (`/traffic`), Smart Navigation & Bird's-Eye Bays (`/smart-parking/1`), ParkBack (`/parkback`), SafeWalk & SafeExit (`/safe-exit`), and Admin Operations (`/admin`).
 
 ## Known Limitations & Simulated Functionality
 

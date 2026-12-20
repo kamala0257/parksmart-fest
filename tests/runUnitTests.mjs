@@ -58,6 +58,49 @@ const { createReservationService } = await import(
 const { createVisionService } = await import(
   '../backend/src/services/visionService.js'
 )
+const {
+  LOCATION_STATUS,
+  LOCATION_STATUS_LABELS,
+  getAccuracyFeedback,
+  isGeolocationSecureOrigin,
+  mapGeolocationError,
+  normalizeGeolocationPosition,
+  startLocationWatch
+} = await import('../src/services/locationService.js')
+const {
+  OCCUPANCY_STATUSES,
+  buildNormalizedFacilityOccupancy,
+  isOccupancyStale,
+  isSlotBookable
+} = await import('../src/services/occupancyService.js')
+const {
+  TRAFFIC_LEVEL_META,
+  getTrafficSnapshot,
+  getTrafficSummary
+} = await import('../src/services/trafficService.js')
+const {
+  compareRoutesForZone,
+  computeSmartDistributionPlan,
+  planTwoLegJourney
+} = await import('../src/services/routingService.js')
+const {
+  parseCoordinateInput,
+  registerGeocodingProvider,
+  searchPlaces
+} = await import('../src/services/geocodingService.js')
+const { registerParkingProvider } = await import(
+  '../src/services/parkingProviderService.js'
+)
+const {
+  filterUniversalFacilities,
+  searchParkingAroundDestination
+} = await import('../src/services/parkingSearchService.js')
+const { buildUniversalRecommendations } = await import(
+  '../src/services/recommendationService.js'
+)
+const { normalizeNotification } = await import(
+  '../src/services/notificationService.js'
+)
 
 const sampleLocations = [
   {
@@ -258,6 +301,22 @@ await test('VoicePark handles English and Telugu commands', () => {
   })
   assert.equal(te.intent, 'RESERVATION_STATUS')
   assert.ok(te.response.includes('PSF-20261220-ABC123'))
+
+  const pbEn = processVoiceCommand('Where is my car parked', {
+    locations: sampleLocations,
+    reservations: [],
+    language: 'en-IN'
+  })
+  assert.equal(pbEn.intent, 'PARKBACK')
+  assert.equal(pbEn.actionRoute, '/parkback')
+
+  const qsTe = processVoiceCommand('క్యూ సమయం చూపించు', {
+    locations: sampleLocations,
+    reservations: [],
+    language: 'te-IN'
+  })
+  assert.equal(qsTe.intent, 'QUEUESENSE')
+  assert.equal(qsTe.actionRoute, '/queuesense')
 })
 
 await test('demoProvider full workflow: reserve, duplicate block, check-in, duplicate check-in block, check-out, waitlist promotion, safety report', async () => {
@@ -584,13 +643,245 @@ await test('CrowdFlow supports Two-Wheeler/Four-Wheeler & EV charging filter cri
   const evRanked = zones.map((z) =>
     evaluateZoneRecommendation(z, { vehicle: 'EV', evOnly: true })
   )
-  assert.equal(evRanked[0].qualified, true)
-  assert.equal(evRanked[1].qualified, false)
+  assert.equal(evRanked[0].eligible, true)
+  assert.equal(evRanked[1].eligible, false)
 
   const fourWheelerCheck = evaluateZoneRecommendation(zones[1], {
     vehicle: 'Four-Wheeler'
   })
-  assert.equal(fourWheelerCheck.qualified, true)
+  assert.equal(fourWheelerCheck.eligible, true)
+})
+
+await test('locationService maps denied/unavailable/timeout errors, accuracy feedback, and unsupported geolocation cleanly', () => {
+  assert.equal(mapGeolocationError({ code: 1 }).status, LOCATION_STATUS.DENIED)
+  assert.equal(mapGeolocationError({ code: 2 }).status, LOCATION_STATUS.UNAVAILABLE)
+  assert.equal(mapGeolocationError({ code: 3 }).status, LOCATION_STATUS.TIMEOUT)
+  assert.equal(LOCATION_STATUS_LABELS[LOCATION_STATUS.ACTIVE], 'Active (Live Browser GPS)')
+  assert.equal(isGeolocationSecureOrigin(), true)
+  assert.equal(getAccuracyFeedback(15).isLow, false)
+  assert.equal(getAccuracyFeedback(250).isLow, true)
+
+  const normalized = normalizeGeolocationPosition({
+    coords: { latitude: 17.6915, longitude: 83.003, accuracy: 18.6, heading: 92 },
+    timestamp: 1766210000000
+  })
+  assert.equal(normalized.accuracy, 19)
+  assert.equal(normalized.heading, 92)
+  assert.equal(normalized.source, 'browser-geolocation')
+
+  let statusSeen = null
+  const watchId = startLocationWatch({ onStatusChange: (s) => { statusSeen = s } })
+  assert.equal(watchId, null)
+  assert.equal(statusSeen, LOCATION_STATUS.UNSUPPORTED)
+})
+
+await test('occupancyService never treats UNKNOWN as AVAILABLE and detects stale telemetry', () => {
+  const unknownLoc = {
+    id: 1,
+    name: 'Test Lot',
+    totalSlots: 24,
+    occupiedSlots: 2,
+    slotOverrides: { A10: 'unknown', A11: 'blocked' },
+    updatedAt: '2026-01-01T00:00:00.000Z'
+  }
+  const metrics = getZoneMetrics(unknownLoc)
+  assert.equal(metrics.unknownSlots, 1)
+  assert.equal(metrics.outOfServiceSlots, 1)
+  assert.equal(metrics.availableSlots, 20)
+
+  const normalized = buildNormalizedFacilityOccupancy(unknownLoc, Date.now())
+  assert.equal(normalized.isStale, true)
+  assert.equal(normalized.counts.UNKNOWN, 1)
+  const slotA10 = normalized.slots.find((s) => s.slotId === 'A10')
+  assert.equal(slotA10.occupancyStatus, OCCUPANCY_STATUSES.UNKNOWN)
+  assert.equal(isSlotBookable(slotA10), false)
+  assert.equal(isOccupancyStale(new Date().toISOString()), false)
+})
+
+await test('trafficService provides configurable scenario colors and handles unavailable traffic API gracefully', async () => {
+  const sim = await getTrafficSnapshot({ scenarioId: 'main-road-bottleneck' })
+  assert.equal(sim.available, true)
+  assert.equal(sim.isSimulated, true)
+  const summary = getTrafficSummary(sim)
+  assert.ok(summary.counts.severe >= 1)
+  assert.equal(TRAFFIC_LEVEL_META.severe.color, '#7f1d1d')
+  assert.equal(TRAFFIC_LEVEL_META.flowing.color, '#16a34a')
+
+  const failed = await getTrafficSnapshot({
+    trafficApiUrl: 'http://127.0.0.1:9/unavailable'
+  })
+  assert.equal(failed.available, false)
+  assert.equal(failed.segments.length, 0)
+})
+
+await test('routingService compares fastest vs least-congested routes and distributes overflow away from full zones', async () => {
+  const sim = await getTrafficSnapshot({ scenarioId: 'festival-evening' })
+  const comp = compareRoutesForZone({
+    zone: sampleLocations[0],
+    userPosition: { latitude: 17.69, longitude: 83.001 },
+    trafficSegments: sim.segments
+  })
+  assert.equal(comp.hasRouteComparison, true)
+  assert.ok(comp.fastestRoute)
+  assert.ok(comp.leastCongestedRoute)
+
+  const fullAndOpen = [
+    { ...sampleLocations[0], occupiedSlots: 100, congestionLevel: 'Heavy', estimatedWaitMinutes: 15 },
+    { ...sampleLocations[1], congestionLevel: 'Low', estimatedWaitMinutes: 2 }
+  ]
+  const plan = computeSmartDistributionPlan({
+    locations: fullAndOpen,
+    trafficSegments: sim.segments
+  })
+  assert.equal(plan.primaryRecommendation.id, 2)
+  assert.ok(plan.overflowWarnings.some((w) => w.locationId === 1))
+})
+
+await test('notificationService tags provenance & demoProvider supports dismiss and clear all alerts', async () => {
+  localStorage.clear()
+  const item = normalizeNotification({
+    type: 'GPS_PERMISSION_DENIED',
+    title: 'GPS Blocked',
+    message: 'Denied by browser',
+    source: 'Simulated'
+  })
+  assert.equal(item.priority, 'high')
+  assert.equal(item.category, 'GPS & System')
+
+  const pushed = await demoProvider.pushSystemAlert({
+    type: 'HEAVY_TRAFFIC_AHEAD',
+    title: 'Heavy Corridor',
+    message: 'Simulated delay on Main Road',
+    source: 'Simulated'
+  })
+  assert.equal(pushed.ok, true)
+  const alertId = pushed.data[0].id
+  const afterDismiss = await demoProvider.dismissNotification(alertId)
+  assert.equal(afterDismiss.data.some((n) => n.id === alertId), false)
+  const cleared = await demoProvider.clearAllNotifications()
+  assert.equal(cleared.data.length, 0)
+})
+
+await test('Universal geocoding, destination parking search, unknown availability, and two-leg routing work for any city', async () => {
+  // Custom coordinate input works offline
+  const direct = parseCoordinateInput('17.2403, 78.4294')
+  assert.ok(direct)
+  assert.equal(direct.latitude, 17.2403)
+  assert.equal(direct.longitude, 78.4294)
+
+  // Register test providers to simulate Airport / Mall / Empty queries across any cities without network dependency
+  registerGeocodingProvider({
+    sourceName: 'Test Geocoder',
+    async search(q) {
+      if (q.toLowerCase().includes('airport')) {
+        return [{ id: 'g-1', name: 'Sample Airport', displayName: 'Sample Airport Terminal', latitude: 17.2403, longitude: 78.4294 }]
+      }
+      if (q.toLowerCase().includes('mall')) {
+        return [{ id: 'g-2', name: 'Sample Shopping Mall', displayName: 'Metro Shopping Mall', latitude: 12.9716, longitude: 77.5946 }]
+      }
+      return []
+    }
+  })
+
+  registerParkingProvider({
+    sourceName: 'Test Provider',
+    async searchNearby({ destLat }) {
+      // Destination near mall has 2 facilities: 1 with verified free slots, 1 with UNKNOWN availability
+      if (Math.abs(destLat - 17.2403) < 0.05) {
+        return [
+          {
+            id: 'p-1',
+            name: 'Terminal Multi-Level Parking',
+            address: 'Airport Spine Rd',
+            latitude: 17.2412,
+            longitude: 78.431,
+            isAvailabilityVerified: true,
+            availableSlots: 42,
+            totalSlots: 300,
+            pricePerHour: 60,
+            feeInfo: '₹60/hr',
+            isFeeKnown: true,
+            evCharging: true,
+            accessible: true
+          },
+          {
+            id: 'p-2',
+            name: 'East Overflow Lot',
+            address: 'Outer Approach',
+            latitude: 17.246,
+            longitude: 78.435,
+            isAvailabilityVerified: false,
+            availableSlots: null,
+            pricePerHour: 0,
+            feeInfo: 'Free',
+            isFeeKnown: true,
+            evCharging: false,
+            accessible: false
+          }
+        ]
+      }
+      // Custom city / empty case
+      return []
+    }
+  })
+
+  const airportGeo = await searchPlaces('International Airport')
+  assert.equal(airportGeo.ok, true)
+  const airportDest = airportGeo.results[0]
+
+  const manualStart = { name: 'City Start', latitude: 17.385, longitude: 78.4867 }
+  const searchRes = await searchParkingAroundDestination({
+    destination: airportDest,
+    currentLocation: manualStart,
+    radiusKm: 3,
+    demoLocations: sampleLocations,
+    includeDemoFallback: false
+  })
+  assert.equal(searchRes.ok, true)
+  // Anakapalle sample lots are NOT mixed into airport search unless within 3 km
+  assert.equal(searchRes.facilities.length, 2)
+  const unknownLot = searchRes.facilities.find((f) => f.id === 'p-2')
+  assert.equal(unknownLot.availabilityStatus, 'unknown')
+  assert.equal(unknownLot.availabilityLabel, 'Availability unknown')
+
+  // Verified available filter excludes UNKNOWN availability
+  const verifiedOnly = filterUniversalFacilities(searchRes.facilities, {
+    availableOnly: true
+  })
+  assert.equal(verifiedOnly.length, 1)
+  assert.equal(verifiedOnly[0].id, 'p-1')
+
+  // 4-way recommendation highlights
+  const recs = buildUniversalRecommendations(searchRes.facilities)
+  assert.equal(recs.bestOverall.id, 'p-1')
+  assert.equal(recs.cheapest.id, 'p-2')
+  assert.equal(recs.mostAvailable.id, 'p-1')
+
+  // Switching destination to another city with 0 results yields clean empty state
+  const emptyRes = await searchParkingAroundDestination({
+    destination: { id: 'g-2', name: 'Metro Mall', latitude: 12.9716, longitude: 77.5946 },
+    currentLocation: manualStart,
+    radiusKm: 3,
+    demoLocations: sampleLocations,
+    includeDemoFallback: false
+  })
+  assert.equal(emptyRes.facilities.length, 0)
+
+  // Two-leg journey planning resolves driving leg + walking leg cleanly (illustrative fallback when routing unreachable)
+  const journey = await planTwoLegJourney({
+    currentLocation: manualStart,
+    parkingFacility: searchRes.facilities[0],
+    destination: airportDest,
+    routingApiUrl: 'http://127.0.0.1:9'
+  })
+  assert.ok(journey.drivingLeg)
+  assert.ok(journey.walkingLeg)
+  assert.equal(journey.drivingLeg.isSimulatedRoute, true)
+  assert.equal(journey.walkingLeg.isSimulatedRoute, true)
+
+  // Reset test providers
+  registerGeocodingProvider(null)
+  registerParkingProvider(null)
 })
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`)

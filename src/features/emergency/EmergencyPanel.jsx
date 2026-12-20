@@ -6,6 +6,8 @@ import './EmergencyPanel.css'
 
 const REPORT_CATEGORIES = [
   { value: 'blocked_exit', label: 'Blocked Parking Exit' },
+  { value: 'unauthorized_occupation', label: 'SlotGuard: Unauthorized Bay Occupation' },
+  { value: 'lane_blocked', label: 'SlotGuard: Blocked Internal Driving Lane' },
   { value: 'parking_problem', label: 'Parking Problem / Bay Obstruction' },
   { value: 'inaccessible_area', label: 'Inaccessible Parking Area' },
   { value: 'safety_concern', label: 'Safety or Lighting Concern' }

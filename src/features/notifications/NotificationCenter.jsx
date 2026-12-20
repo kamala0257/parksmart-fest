@@ -1,4 +1,9 @@
 import { useMemo, useState } from 'react'
+import {
+  getBrowserNotificationPermission,
+  normalizeNotification,
+  requestBrowserNotificationPermission
+} from '../../services/notificationService'
 import DataModeBadge from '../../components/common/DataModeBadge'
 import './NotificationCenter.css'
 
@@ -14,7 +19,12 @@ const TYPE_META = {
   ZONE_STATUS_CHANGED: { label: 'Zone Alert', badgeClass: 'ntf-red' },
   ADMIN_ANNOUNCEMENT: { label: 'Announcement', badgeClass: 'ntf-purple' },
   EMERGENCY_REPORT: { label: 'Safety', badgeClass: 'ntf-orange' },
-  SAFETY_REPORT_UPDATED: { label: 'Safety Update', badgeClass: 'ntf-blue' }
+  SAFETY_REPORT_UPDATED: { label: 'Safety Update', badgeClass: 'ntf-blue' },
+  HEAVY_TRAFFIC_AHEAD: { label: 'Heavy Traffic', badgeClass: 'ntf-orange' },
+  SEVERE_CONGESTION: { label: 'Severe Traffic', badgeClass: 'ntf-red' },
+  GPS_PERMISSION_DENIED: { label: 'GPS Denied', badgeClass: 'ntf-red' },
+  GPS_SIGNAL_LOST: { label: 'GPS Alert', badgeClass: 'ntf-orange' },
+  FACILITY_FULL: { label: 'Zone Full', badgeClass: 'ntf-red' }
 }
 
 function NotificationCenter({
@@ -22,30 +32,43 @@ function NotificationCenter({
   onBack,
   onMarkRead,
   onMarkAllRead,
+  onDismissNotification,
+  onClearAll,
   onOpenZone,
   onOpenBookings
 }) {
   const [filter, setFilter] = useState('All')
+  const [browserPerm, setBrowserPerm] = useState(() =>
+    getBrowserNotificationPermission()
+  )
 
-  const unreadCount = useMemo(
-    () => notifications.filter((item) => !item.read).length,
+  const normalizedList = useMemo(
+    () => notifications.map((item) => normalizeNotification(item)),
     [notifications]
   )
 
+  const unreadCount = useMemo(
+    () => normalizedList.filter((item) => !item.read).length,
+    [normalizedList]
+  )
+
   const filtered = useMemo(() => {
-    if (filter === 'Unread') return notifications.filter((item) => !item.read)
-    if (filter === 'Alerts') {
-      return notifications.filter((item) =>
-        [
-          'WAITLIST_SLOT_AVAILABLE',
-          'ARRIVAL_REMINDER',
-          'ZONE_STATUS_CHANGED',
-          'ADMIN_ANNOUNCEMENT'
-        ].includes(item.type)
-      )
+    if (filter === 'Unread') return normalizedList.filter((item) => !item.read)
+    if (
+      filter === 'Traffic & Queue' ||
+      filter === 'Parking & Slots' ||
+      filter === 'Reservations' ||
+      filter === 'GPS & System'
+    ) {
+      return normalizedList.filter((item) => item.category === filter)
     }
-    return notifications
-  }, [notifications, filter])
+    return normalizedList
+  }, [normalizedList, filter])
+
+  const handleEnableBrowserAlerts = async () => {
+    const nextPerm = await requestBrowserNotificationPermission()
+    setBrowserPerm(nextPerm)
+  }
 
   return (
     <div className="ntf-page">
@@ -76,37 +99,59 @@ function NotificationCenter({
 
       <section className="ntf-toolbar">
         <div className="ntf-filters" role="group" aria-label="Notification filters">
-          <button
-            type="button"
-            className={filter === 'All' ? 'active' : ''}
-            onClick={() => setFilter('All')}
-          >
-            All ({notifications.length})
-          </button>
-          <button
-            type="button"
-            className={filter === 'Unread' ? 'active' : ''}
-            onClick={() => setFilter('Unread')}
-          >
-            Unread ({unreadCount})
-          </button>
-          <button
-            type="button"
-            className={filter === 'Alerts' ? 'active' : ''}
-            onClick={() => setFilter('Alerts')}
-          >
-            Waitlist &amp; Alerts
-          </button>
+          {[
+            { key: 'All', label: `All (${normalizedList.length})` },
+            { key: 'Unread', label: `Unread (${unreadCount})` },
+            { key: 'Traffic & Queue', label: 'Traffic & Queue' },
+            { key: 'Parking & Slots', label: 'Parking & Slots' },
+            { key: 'Reservations', label: 'Reservations' },
+            { key: 'GPS & System', label: 'GPS & System' }
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={filter === tab.key ? 'active' : ''}
+              onClick={() => setFilter(tab.key)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        <button
-          type="button"
-          className="ntf-mark-all-btn"
-          disabled={unreadCount === 0}
-          onClick={onMarkAllRead}
-        >
-          Mark all as read
-        </button>
+        <div className="ntf-toolbar-actions">
+          {browserPerm !== 'unsupported' && (
+            <button
+              type="button"
+              className="ntf-mark-all-btn"
+              disabled={browserPerm === 'granted'}
+              onClick={handleEnableBrowserAlerts}
+            >
+              {browserPerm === 'granted'
+                ? 'Browser Alerts Enabled ✓'
+                : browserPerm === 'denied'
+                  ? 'Browser Alerts Blocked'
+                  : 'Enable Browser Alerts'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="ntf-mark-all-btn"
+            disabled={unreadCount === 0}
+            onClick={onMarkAllRead}
+          >
+            Mark all read
+          </button>
+          {onClearAll && (
+            <button
+              type="button"
+              className="ntf-mark-all-btn ntf-clear-btn"
+              disabled={normalizedList.length === 0}
+              onClick={onClearAll}
+            >
+              Clear all
+            </button>
+          )}
+        </div>
       </section>
 
       {filtered.length === 0 ? (
@@ -138,6 +183,12 @@ function NotificationCenter({
                     )}
                     <span className={`ntf-type-badge ${meta.badgeClass}`}>
                       {meta.label}
+                    </span>
+                    <span className={`ntf-priority-pill priority-${item.priority}`}>
+                      {String(item.priority || 'medium').toUpperCase()}
+                    </span>
+                    <span className="ntf-source-pill">
+                      {item.source || 'Simulated'}
                     </span>
                     <strong>{item.title}</strong>
                   </div>
@@ -178,6 +229,15 @@ function NotificationCenter({
                       onClick={() => onOpenZone(item.locationId)}
                     >
                       View Zone
+                    </button>
+                  )}
+                  {onDismissNotification && (
+                    <button
+                      type="button"
+                      className="ntf-btn-dismiss"
+                      onClick={() => onDismissNotification(item.id)}
+                    >
+                      Dismiss
                     </button>
                   )}
                 </div>

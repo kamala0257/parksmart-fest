@@ -30,6 +30,7 @@ function AppShell({
     routerLocation.pathname.startsWith('/parkback')
 
   const intelligenceActive =
+    routerLocation.pathname.startsWith('/traffic') ||
     routerLocation.pathname.startsWith('/festcast') ||
     routerLocation.pathname.startsWith('/queuesense') ||
     routerLocation.pathname.startsWith('/safe-exit')
@@ -77,6 +78,7 @@ function AppShell({
     {
       heading: 'SMART INTELLIGENCE',
       links: [
+        { to: '/traffic', label: 'Traffic & Route Advisor' },
         { to: '/festcast', label: 'FestCast Demand Forecast' },
         { to: '/queuesense', label: 'QueueSense Entry Monitor' },
         { to: '/safe-exit', label: 'SafeWalk & SafeExit' },
@@ -195,6 +197,9 @@ function AppShell({
 
               {openDropdown === 'intel' && (
                 <div className="ps-dropdown-menu" role="menu">
+                  <NavLink to="/traffic" role="menuitem">
+                    Traffic &amp; Route Advisor
+                  </NavLink>
                   <NavLink to="/festcast" role="menuitem">
                     FestCast Demand Forecast
                   </NavLink>
