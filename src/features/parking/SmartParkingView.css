@@ -1,6 +1,6 @@
 .smart-parking-page {
-  width: min(1200px, 94%);
-  margin: 30px auto;
+  width: min(1240px, 94%);
+  margin: 28px auto 52px;
   color: #172033;
 }
 
@@ -8,43 +8,122 @@
   border: none;
   background: transparent;
   color: #2563eb;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .smart-parking-header {
-  margin-bottom: 25px;
+  margin-bottom: 22px;
 }
 
-.smart-parking-header > span {
+.smart-header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.smart-parking-header > div > span,
+.smart-header-top > div > span {
   color: #2563eb;
   font-size: 12px;
   font-weight: 800;
-  letter-spacing: 1.5px;
+  letter-spacing: 1.4px;
 }
 
 .smart-parking-header h1 {
-  margin: 10px 0;
-  font-size: clamp(26px, 4vw, 36px);
+  margin: 8px 0;
+  font-size: clamp(26px, 4vw, 34px);
 }
 
 .smart-parking-header p,
 .parking-visual-heading p,
-.gps-card p {
+.gps-card p,
+.camera-placeholder-card p {
   color: #64748b;
+  font-size: 14px;
+}
+
+.zone-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+  min-width: 240px;
+}
+
+.zone-switcher select,
+.smart-filters-bar select,
+.camera-controls select {
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #172033;
+}
+
+.smart-zone-alert {
+  background: #fff0f0;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  padding: 13px 16px;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+
+.smart-user-booking-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: #dbeafe;
+  color: #1e3a8a;
+  border: 1px solid #93c5fd;
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  font-size: 13px;
+}
+
+.smart-banner-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.smart-banner-btn {
+  padding: 7px 13px;
+  border: none;
+  border-radius: 7px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.smart-banner-btn.secondary {
+  background: #ffffff;
+  color: #1d4ed8;
+  border: 1px solid #93c5fd;
 }
 
 .smart-parking-summary {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  margin-bottom: 24px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 20px;
 }
 
 .smart-parking-summary > div {
-  padding: 20px;
-  background: white;
+  padding: 18px 20px;
+  background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 14px;
 }
@@ -53,22 +132,84 @@
 .parking-selection span {
   display: block;
   color: #64748b;
-  font-size: 13px;
-  margin-bottom: 8px;
+  font-size: 12px;
+  margin-bottom: 6px;
 }
 
 .smart-parking-summary strong {
-  font-size: 25px;
+  font-size: 26px;
 }
 
+.smart-green {
+  color: #16a34a;
+}
+
+.smart-red {
+  color: #dc2626;
+}
+
+.smart-blue {
+  color: #2563eb;
+}
+
+.navigation-hud-card,
 .parking-visual-card,
-.gps-card {
-  background: white;
+.gps-card,
+.camera-placeholder-card {
+  background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 18px;
-  padding: 24px;
+  border-radius: 16px;
+  padding: 22px 24px;
   margin-bottom: 22px;
   box-shadow: 0 8px 25px rgba(15, 23, 42, 0.04);
+}
+
+.navigation-hud-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.navigation-hud-head h2 {
+  font-size: 19px;
+}
+
+.navigation-hud-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.navigation-hud-grid > div {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.navigation-hud-grid span {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+
+.navigation-hud-grid strong {
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.navigation-direction-line {
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: 13px;
 }
 
 .parking-visual-heading {
@@ -76,110 +217,269 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
 }
 
 .parking-visual-heading h2,
-.gps-card h2 {
-  margin: 0 0 8px;
-  font-size: 21px;
-}
-
-.parking-visual-heading p {
-  margin: 0;
-  font-size: 13px;
+.gps-card h2,
+.camera-placeholder-card h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
 }
 
 .demo-label {
-  padding: 7px 11px;
-  border-radius: 20px;
+  padding: 5px 11px;
+  border-radius: 999px;
   background: #fff7ed;
   color: #c2410c;
+  border: 1px solid #fed7aa;
   font-size: 11px;
   font-weight: 800;
+}
+
+.smart-filters-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px;
+  margin-top: 16px;
+  padding: 14px;
+  background: #f8fafc;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+}
+
+.smart-filters-bar > label:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+  min-width: 190px;
+}
+
+.smart-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #334155;
+  padding-bottom: 8px;
+  cursor: pointer;
+}
+
+.facility-shell {
+  margin-top: 14px;
 }
 
 .parking-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
-  margin: 22px 0 15px;
-  font-size: 13px;
-  color: #475569;
+  gap: 14px;
+  margin: 14px 0;
+  font-size: 12px;
+  color: #334155;
+  font-weight: 600;
 }
 
 .parking-legend span {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .parking-legend i {
   display: inline-block;
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   border-radius: 3px;
 }
 
+/* Exact requested slot palette: Green Available, Red Occupied, Blue Reserved, Yellow Selected, Grey Unavailable */
 .legend-available {
   background: #dcfce7;
-  border: 1px solid #16a34a;
+  border: 2px solid #16a34a;
 }
 
 .legend-occupied {
   background: #fee2e2;
-  border: 1px solid #dc2626;
+  border: 2px solid #dc2626;
 }
 
-.legend-selected {
+.legend-reserved {
   background: #dbeafe;
   border: 2px solid #2563eb;
 }
 
-.parking-lot {
-  position: relative;
-  min-height: 390px;
-  padding: 25px 18px 52px;
-  overflow: hidden;
-  border: 8px solid #64748b;
-  border-radius: 12px;
-  background:
-    linear-gradient(
-      90deg,
-      transparent 49.8%,
-      rgba(255, 255, 255, 0.8) 50%,
-      transparent 50.2%
-    ),
-    #e2e8f0;
+.legend-selected {
+  background: #fef08a;
+  border: 2px solid #ca8a04;
 }
 
-.parking-slots-grid {
+.legend-blocked {
+  background: #cbd5e1;
+  border: 2px solid #64748b;
+}
+
+/* Realistic asphalt facility layout */
+.parking-lot {
+  position: relative;
+  padding: 64px 20px 62px;
+  overflow: hidden;
+  border: 6px solid #475569;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at center, rgba(255, 255, 255, 0.03), transparent 70%),
+    #1e293b;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.14);
+}
+
+.surrounding-roads-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  font-size: 12px;
+  color: #475569;
+}
+
+.cam-mount {
+  position: absolute;
+  z-index: 3;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.6);
+  color: #e2e8f0;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.cam-top-left {
+  top: 10px;
+  left: 12px;
+}
+
+.cam-bottom-right {
+  bottom: 10px;
+  right: 12px;
+}
+
+.parking-exit-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #4ade80;
+  border: 2px solid #22c55e;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  max-width: 94%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.parking-crosswalk {
   position: relative;
   z-index: 2;
+  text-align: center;
+  padding: 5px 8px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.16) 0 12px,
+    transparent 12px 24px
+  );
+  color: #e2e8f0;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+}
+
+.parking-lot-rows {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.parking-central-aisle {
+  text-align: center;
+  padding: 9px 0;
+  margin: 4px 0 10px;
+  border-top: 2px dashed rgba(250, 204, 21, 0.65);
+  border-bottom: 2px dashed rgba(250, 204, 21, 0.65);
+  color: #fde047;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.parking-row-strip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+}
+
+.parking-row-side {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.28);
+  background: rgba(15, 23, 42, 0.25);
+}
+
+.parking-center-lane {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-inline: 2px dashed rgba(250, 204, 21, 0.65);
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.lane-arrow {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 14px;
+  font-weight: 800;
 }
 
 .parking-slot {
+  position: relative;
   min-width: 0;
-  min-height: 105px;
-  padding: 8px 3px;
+  min-height: 78px;
+  padding: 7px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   border: 2px solid #16a34a;
   border-radius: 8px;
   background: #dcfce7;
   color: #166534;
   cursor: pointer;
-  transition: 0.2s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
 }
 
 .parking-slot:hover:not(:disabled) {
-  transform: translateY(-3px);
-  box-shadow: 0 5px 12px rgba(15, 23, 42, 0.12);
+  transform: translateY(-2px);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.3);
 }
 
 .parking-slot.occupied {
@@ -189,18 +489,75 @@
   cursor: not-allowed;
 }
 
-.parking-slot.selected {
-  border: 3px solid #2563eb;
+.parking-slot.reserved {
+  border-color: #2563eb;
   background: #dbeafe;
-  color: #1d4ed8;
+  color: #1e40af;
+  cursor: not-allowed;
+}
+
+.parking-slot.reserved.user-booked {
+  cursor: pointer;
+  box-shadow: 0 0 0 2px #93c5fd;
+}
+
+.parking-slot.blocked {
+  border-color: #64748b;
+  background: #cbd5e1;
+  color: #334155;
+  cursor: not-allowed;
+}
+
+.parking-slot.accessible-bay.available {
+  border-style: dashed;
+}
+
+.parking-slot.ev-bay.available {
+  border-color: #0d9488;
+  background: #ccfbf1;
+  color: #115e59;
+}
+
+.parking-slot.parked-here {
+  border: 3px solid #0284c7;
+  background: #e0f2fe;
+  color: #075985;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.45);
+}
+
+.parked-tag {
+  background: #0284c7;
+}
+
+.parking-slot.selected {
+  border: 3px solid #ca8a04;
+  background: #fef08a;
+  color: #713f12;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.4);
+}
+
+.parking-slot.dimmed {
+  opacity: 0.32;
+}
+
+.slot-owner-tag {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 8px;
+  font-weight: 800;
 }
 
 .slot-car {
-  font-size: 21px;
+  font-size: 18px;
 }
 
 .parking-slot strong {
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .parking-slot small {
@@ -219,32 +576,36 @@
 .demo-vehicle {
   position: absolute;
   z-index: 4;
-  width: 35px;
-  height: 35px;
+  width: 34px;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 27px;
-  transform: translate(-50%, -50%);
-  transition:
-    left 2.5s ease-in-out,
-    top 2.5s ease-in-out;
+  font-size: 24px;
   pointer-events: none;
 }
 
 .demo-vehicle.moving {
-  filter: drop-shadow(0 2px 4px rgba(37, 99, 235, 0.4));
+  filter: drop-shadow(0 3px 6px rgba(250, 204, 21, 0.8));
 }
 
 .parking-entrance {
   position: absolute;
-  bottom: 12px;
+  bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
-  color: #334155;
-  font-size: 12px;
+  z-index: 2;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #fde047;
+  border: 2px solid #eab308;
+  font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
+  max-width: 94%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .parking-selection {
@@ -253,11 +614,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  margin-top: 22px;
+  margin-top: 20px;
 }
 
 .parking-selection strong {
-  font-size: 19px;
+  font-size: 18px;
+}
+
+.selected-meta {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+  margin-top: 4px;
 }
 
 .parking-actions {
@@ -268,11 +636,12 @@
 
 .parking-actions button,
 .gps-card button {
-  padding: 12px 17px;
+  padding: 11px 16px;
   border: none;
   border-radius: 9px;
-  color: white;
+  color: #ffffff;
   font-weight: 700;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -280,8 +649,103 @@
   background: #2563eb;
 }
 
+.parking-reset-button {
+  background: #64748b;
+}
+
 .parking-reserve-button {
-  background: #15803d;
+  background: #168653;
+}
+
+.parking-parkback-button {
+  background: #0284c7;
+}
+
+.arrived-next-actions {
+  margin-top: 12px;
+}
+
+.slotguard-strip {
+  margin-top: 18px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #9a3412;
+}
+
+.slotguard-strip-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.slotguard-btn {
+  padding: 7px 12px;
+  border: 1px solid #fdba74;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #9a3412;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cv-pipeline-box {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.cv-pipeline-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.cv-pipeline-head strong {
+  display: block;
+  font-size: 14px;
+}
+
+.cv-pipeline-head small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.cv-capabilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.cv-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.cv-meta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #475569;
 }
 
 .parking-actions button:disabled {
@@ -289,10 +753,44 @@
   cursor: not-allowed;
 }
 
-.parking-demo-message {
-  width: 100%;
-  color: #1d4ed8;
+.journey-status {
+  margin-top: 18px;
+  padding: 15px;
+  border-radius: 12px;
+  background: #fefce8;
+  border: 1px solid #fde047;
+}
+
+.journey-distance {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.journey-distance strong {
+  color: #854d0e;
+  font-size: 17px;
+}
+
+.journey-progress {
+  height: 9px;
+  background: #fef08a;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.journey-progress div {
+  height: 100%;
+  background: #ca8a04;
+  border-radius: 20px;
+}
+
+.journey-status p {
+  margin-top: 10px;
   font-size: 13px;
+  color: #422006;
 }
 
 .gps-card {
@@ -319,19 +817,130 @@
 }
 
 .gps-coordinates p {
-  margin: 5px 0;
-  font-size: 14px;
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.gps-live-label {
+  display: inline-block;
+  margin-top: 8px;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gps-quality-good {
+  color: #15803d;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+.gps-quality-medium {
+  color: #b45309;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+.gps-quality-poor {
+  color: #dc2626;
+  font-weight: 700;
+  margin-top: 8px;
 }
 
 .gps-error {
   width: 100%;
-  color: #dc2626 !important;
+  color: #dc2626;
 }
 
 .gps-card > small {
   width: 100%;
   color: #64748b;
+  font-size: 12px;
   line-height: 1.5;
+}
+
+.camera-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.camera-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.camera-status-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.cam-online {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.cam-offline {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.cam-error {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.camera-fullscreen-btn {
+  padding: 8px 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.camera-demo-screen {
+  min-height: 190px;
+  margin-top: 16px;
+  padding: 25px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  color: #cbd5e1;
+  background: #0f172a;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.camera-media {
+  width: 100%;
+  max-height: 420px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.camera-demo-screen span {
+  font-size: 36px;
+}
+
+.camera-demo-screen strong {
+  color: #ffffff;
+}
+
+.camera-demo-screen small {
+  max-width: 480px;
+  line-height: 1.6;
 }
 
 .smart-parking-disclaimer {
@@ -342,29 +951,45 @@
   margin: 20px 0;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 900px) {
+  .navigation-hud-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .smart-parking-summary {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .navigation-hud-card,
   .parking-visual-card,
-  .gps-card {
-    padding: 15px;
+  .gps-card,
+  .camera-placeholder-card {
+    padding: 16px;
   }
 
   .parking-lot {
-    min-height: 320px;
-    padding: 15px 8px 45px;
-    border-width: 5px;
+    padding: 54px 10px 54px;
   }
 
-  .parking-slots-grid {
-    gap: 7px;
+  .parking-row-strip {
+    grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
+    gap: 5px;
+  }
+
+  .parking-row-side {
+    gap: 5px;
+    padding: 4px;
   }
 
   .parking-slot {
-    min-height: 78px;
-    padding: 5px 1px;
+    min-height: 66px;
+    padding: 5px 2px;
   }
 
   .slot-car {
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .parking-slot strong {
@@ -385,118 +1010,20 @@
 }
 
 @media (max-width: 420px) {
-  .parking-lot {
-    padding-left: 5px;
-    padding-right: 5px;
+  .navigation-hud-grid {
+    grid-template-columns: 1fr;
   }
 
-  .parking-slots-grid {
-    gap: 4px;
+  .parking-row-strip {
+    grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  .parking-row-side {
+    gap: 3px;
   }
 
   .parking-slot {
-    min-height: 68px;
+    min-height: 60px;
   }
-}
-
-.journey-status {
-  margin-top: 20px;
-  padding: 16px;
-  border-radius: 12px;
-  background: #eff6ff;
-}
-
-.journey-distance {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.journey-distance strong {
-  color: #1d4ed8;
-  font-size: 18px;
-}
-
-.journey-progress {
-  height: 9px;
-  background: #dbeafe;
-  border-radius: 20px;
-  overflow: hidden;
-}
-
-.journey-progress div {
-  height: 100%;
-  background: #2563eb;
-  border-radius: 20px;
-  transition: width 0.1s linear;
-}
-
-.journey-status p {
-  margin-top: 10px;
-  font-size: 13px;
-  color: #334155;
-}
-
-.gps-live-label {
-  display: inline-block;
-  margin-top: 10px;
-  color: #15803d;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.camera-placeholder-card {
-  margin-top: 24px;
-  padding: 22px;
-  background: white;
-  border-radius: 16px;
-  box-shadow: 0 4px 18px rgba(0,0,0,0.05);
-}
-
-.camera-demo-screen {
-  min-height: 180px;
-  margin-top: 16px;
-  padding: 25px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  text-align: center;
-  color: #cbd5e1;
-  background: #172033;
-  border-radius: 12px;
-}
-
-.camera-demo-screen span {
-  font-size: 38px;
-}
-
-.camera-demo-screen strong {
-  color: white;
-}
-
-.camera-demo-screen small {
-  max-width: 420px;
-  line-height: 1.6;
-}
-
-.gps-quality-good {
-  color: #15803d;
-  font-weight: 700;
-  margin-top: 10px;
-}
-
-.gps-quality-medium {
-  color: #b45309;
-  font-weight: 700;
-  margin-top: 10px;
-}
-
-.gps-quality-poor {
-  color: #dc2626;
-  font-weight: 700;
-  margin-top: 10px;
 }

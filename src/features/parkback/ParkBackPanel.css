@@ -1,0 +1,251 @@
+.parkback-page {
+  min-height: 100vh;
+  padding: 28px 7% 52px;
+  background: #f5f8f5;
+  color: #183328;
+}
+
+.parkback-back-btn {
+  border: none;
+  background: transparent;
+  color: #168653;
+  font-weight: 700;
+  cursor: pointer;
+  margin-bottom: 18px;
+}
+
+.parkback-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.parkback-eyebrow {
+  color: #0284c7;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.parkback-header h1 {
+  font-size: clamp(26px, 3.5vw, 34px);
+  margin: 8px 0;
+}
+
+.parkback-header p {
+  color: #64786c;
+  font-size: 14px;
+  max-width: 720px;
+}
+
+.parkback-active-card,
+.parkback-card {
+  background: #ffffff;
+  border: 1px solid #dce5dd;
+  border-radius: 14px;
+  padding: 24px;
+  margin-bottom: 22px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04);
+}
+
+.parkback-active-card {
+  border: 2px solid #0284c7;
+}
+
+.parkback-active-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.parkback-active-head h2 {
+  margin: 6px 0 4px;
+}
+
+.parkback-active-head p {
+  color: #52675b;
+  font-size: 13px;
+}
+
+.parkback-active-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.parkback-retrieve-btn,
+.parkback-save-btn {
+  padding: 11px 16px;
+  border: none;
+  border-radius: 8px;
+  background: #168653;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.parkback-secondary-btn {
+  padding: 9px 14px;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.parkback-note {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.parkback-split {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.parkback-steps {
+  margin: 14px 0 16px;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.parkback-maps-link {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0284c7;
+}
+
+.parkback-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.parkback-card > p {
+  color: #64786c;
+  font-size: 13px;
+  margin: 6px 0 16px;
+}
+
+.parkback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.parkback-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.parkback-form input,
+.parkback-form select {
+  padding: 11px 12px;
+  border: 1px solid #dce5dd;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.parkback-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.parkback-empty {
+  color: #64786c;
+  font-size: 13px;
+}
+
+.parkback-booking-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.parkback-booking-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 13px;
+  border-radius: 9px;
+  background: #f8fbf9;
+  border: 1px solid #e6eee8;
+}
+
+.parkback-booking-list strong {
+  display: block;
+  font-size: 13px;
+}
+
+.parkback-booking-list small {
+  color: #64786c;
+  font-size: 12px;
+}
+
+.parkback-history {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #edf1ed;
+}
+
+.parkback-history h3 {
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+
+.parkback-history ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.parkback-history li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #475569;
+}
+
+@media (max-width: 900px) {
+  .parkback-split,
+  .parkback-grid,
+  .parkback-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .parkback-page {
+    padding: 22px 5% 40px;
+  }
+}

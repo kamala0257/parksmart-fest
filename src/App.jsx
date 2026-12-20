@@ -1,312 +1,563 @@
-
-import { useState, useEffect } from 'react'
-import './App.css'
-import ParkingMap from './components/map/ParkingMap'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useNavigate,
+  useLocation,
+  useParams
+} from 'react-router-dom'
 import 'leaflet/dist/leaflet.css'
+import './App.css'
+import AppShell from './components/layout/AppShell'
+import ParkingMap from './components/map/ParkingMap'
+import StatusBanner from './components/common/StatusBanner'
 import AdminPanel from './features/admin/AdminPanel'
 import FindParking from './features/recommendations/FindParking'
 import ReservationPanel from './features/reservations/ReservationPanel'
+import ReservationHistory from './features/reservations/ReservationHistory'
 import SmartParkingView from './features/parking/SmartParkingView'
+import FestCastPanel from './features/festcast/FestCastPanel'
+import SafeExitPanel from './features/safeexit/SafeExitPanel'
+import QueueSensePanel from './features/queuesense/QueueSensePanel'
+import ParkBackPanel from './features/parkback/ParkBackPanel'
+import NotificationCenter from './features/notifications/NotificationCenter'
+import EmergencyPanel from './features/emergency/EmergencyPanel'
+import VoiceParkWidget from './features/voicepark/VoiceParkWidget'
 import {
-  loadParkingLocations,
-  saveParkingLocations
-} from './services/storageService'
+  SIMULATED_FESTIVAL_LANDMARKS,
+  VEHICLE_CATEGORIES
+} from './data/parkingData'
+import { parkingApi } from './services/parkingApi'
+import {
+  evaluateZoneRecommendation,
+  getFleetSummary,
+  getZoneMetrics,
+  getZoneStatus,
+  parseDistanceKm
+} from './utils/parkingMetrics'
 
-function App() {
-  const [search, setSearch] = useState('')
-  const [locations, setLocations] = useState(loadParkingLocations)
-  const [showAdmin, setShowAdmin] = useState(false)
-  const [currentPage, setCurrentPage] = useState('dashboard')
-  const [selectedLocation, setSelectedLocation] = useState(null)
-  const [smartParkingLocation, setSmartParkingLocation] = useState(null)
+function DashboardPage({
+  locations,
+  reservations,
+  slotReadyWaitlist,
+  loading,
+  error,
+  onRetry,
+  search,
+  onSearchChange
+}) {
+  const navigate = useNavigate()
+  const [vehicleFilter, setVehicleFilter] = useState('All')
+  const [statusFilter, setStatusFilter] = useState('All')
+  const [accessibleOnly, setAccessibleOnly] = useState(false)
+  const [familyOnly, setFamilyOnly] = useState(false)
+  const [selectedLocationId, setSelectedLocationId] = useState(null)
 
-  const [reservations, setReservations] = useState(() => {
-    try {
-      const saved = localStorage.getItem('parksmart-reservations')
-      return saved ? JSON.parse(saved) : []
-    } catch {
-      return []
-    }
-  })
+  const summary = useMemo(() => getFleetSummary(locations), [locations])
 
-  useEffect(() => {
-    saveParkingLocations(locations)
-  }, [locations])
-
-  useEffect(() => {
-    localStorage.setItem(
-      'parksmart-reservations',
-      JSON.stringify(reservations)
-    )
-  }, [reservations])
-
-  const filteredLocations = locations.filter((location) =>
-    `${location.name} ${location.address}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
+  const currentReservation = useMemo(
+    () =>
+      reservations.find(
+        (item) => item.status === 'Confirmed' || item.status === 'Checked In'
+      ) || null,
+    [reservations]
   )
 
-  const totalSlots = locations.reduce(
-    (sum, location) => sum + location.totalSlots, 0
+  const topRecommendedZones = useMemo(
+    () =>
+      locations
+        .map((loc) => evaluateZoneRecommendation(loc, { vehicle: 'Car', maxDistance: 5 }))
+        .filter((loc) => loc.eligible)
+        .sort((a, b) => b.recommendedScore - a.recommendedScore)
+        .slice(0, 2),
+    [locations]
   )
 
-  const occupiedSlots = locations.reduce(
-    (sum, location) => sum + location.occupiedSlots, 0
+  const nearbyZones = useMemo(
+    () =>
+      [...locations]
+        .sort((a, b) => {
+          const distA = parseDistanceKm(a.distance) ?? 99
+          const distB = parseDistanceKm(b.distance) ?? 99
+          return distA - distB
+        })
+        .slice(0, 2),
+    [locations]
   )
 
-  const availableSlots = totalSlots - occupiedSlots
+  const filteredLocations = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    return locations.filter((location) => {
+      if (
+        query &&
+        !`${location.name} ${location.address}`.toLowerCase().includes(query)
+      ) {
+        return false
+      }
 
-  const getStatus = (location) => {
-    const freePercentage =
-      ((location.totalSlots - location.occupiedSlots) /
-        location.totalSlots) * 100
+      if (vehicleFilter !== 'All') {
+        const supported = Array.isArray(location.vehicleTypes)
+          ? location.vehicleTypes
+          : ['Car', 'Bike', 'Scooter', 'Other']
+        if (!supported.includes(vehicleFilter)) return false
+      }
 
-    if (freePercentage >= 40) return 'Available'
-    if (freePercentage >= 15) return 'Limited'
-    return 'Full'
-  }
+      if (statusFilter !== 'All') {
+        if (getZoneStatus(location) !== statusFilter) return false
+      }
 
-  
-const handleReservation = (booking) => {
-  const currentLocation = locations.find(
-    (location) => location.id === booking.locationId
-  )
+      if (accessibleOnly && !location.accessible) return false
+      if (familyOnly && !location.familyDropOff) return false
 
-  if (!currentLocation) {
-    alert('Parking location not found.')
-    return false
-  }
+      return true
+    })
+  }, [locations, search, vehicleFilter, statusFilter, accessibleOnly, familyOnly])
 
-  const reservedSlotIds = currentLocation.reservedSlotIds || []
+  const hasActiveFilters =
+    search.trim() !== '' ||
+    vehicleFilter !== 'All' ||
+    statusFilter !== 'All' ||
+    accessibleOnly ||
+    familyOnly
 
-  const available =
-    currentLocation.totalSlots - currentLocation.occupiedSlots
-
-  if (available <= 0) {
-    alert('Sorry, this parking zone is full.')
-    return false
-  }
-
-  if (
-    booking.slotId &&
-    reservedSlotIds.includes(booking.slotId)
-  ) {
-    alert('Sorry, this parking slot has already been reserved.')
-    return false
-  }
-
-  setLocations((previousLocations) =>
-    previousLocations.map((location) =>
-      location.id === booking.locationId
-        ? {
-            ...location,
-            occupiedSlots: location.occupiedSlots + 1,
-            reservedSlotIds: booking.slotId
-              ? [...(location.reservedSlotIds || []), booking.slotId]
-              : location.reservedSlotIds || []
-          }
-        : location
-    )
-  )
-
-  setReservations((previousReservations) => [
-    booking,
-    ...previousReservations
-  ])
-
-  return true
-}
-
-
-  if (showAdmin) {
-    return (
-      <AdminPanel
-        locations={locations}
-        onUpdate={setLocations}
-        onBack={() => setShowAdmin(false)}
-      />
-    )
-  }
-
-  if (currentPage === 'reservation') {
-    return (
-      <ReservationPanel
-        location={selectedLocation}
-        onBack={() => setCurrentPage('find')}
-        onConfirm={handleReservation}
-      />
-    )
-  }
-
-  if (currentPage === 'find') {
-    return (
-      <FindParking
-        locations={locations}
-        onBack={() => setCurrentPage('dashboard')}
-        onReserve={(location) => {
-          setSelectedLocation(location)
-          setCurrentPage('reservation')
-        }}
-      />
-    )
-  }
-
-  if (currentPage === 'smartParking') {
-    return (
-      <SmartParkingView
-        location={smartParkingLocation}
-        onBack={() => {
-          setCurrentPage('dashboard')
-          setSmartParkingLocation(null)
-        }}
-        onReserve={(slot) => {
-          setSelectedLocation({
-            ...smartParkingLocation,
-            selectedSlot: slot.id
-          })
-          setCurrentPage('reservation')
-        }}
-      />
-    )
+  const resetFilters = () => {
+    onSearchChange('')
+    setVehicleFilter('All')
+    setStatusFilter('All')
+    setAccessibleOnly(false)
+    setFamilyOnly(false)
+    setSelectedLocationId(null)
   }
 
   return (
-    <div className="app">
-      <header className="navbar">
-        <div className="brand">
-          <span className="brand-icon">🅿️</span>
-          <span>ParkSmart <strong>Fest</strong></span>
-        </div>
+    <main className="dashboard-page">
+      {/* Welcome & Quick Entry Section */}
+      <section className="hero-section" id="dashboard">
+        <div className="hero-content">
+          <span className="eyebrow">SMART FESTIVAL MOBILITY COMMAND</span>
 
-        <nav>
-          <a href="#dashboard">Dashboard</a>
-          <a href="#parking">Parking Areas</a>
-          <a href="#about">About</a>
-        </nav>
+          <h1>Find Your Parking Spot. Navigate Right to Your Bay.</h1>
 
-        <div className="navbar-actions">
-          <button
-            className="find-parking-nav-button"
-            onClick={() => setCurrentPage('find')}
-          >
-            Find My Parking
-          </button>
+          <p>
+            Explore zone boundaries and roads on the map, preview bird&apos;s-eye
+            parking lanes, reserve slots with QR passes, or join waitlists when
+            zones fill up.
+          </p>
 
-          <button
-            className="admin-button"
-            onClick={() => setShowAdmin(true)}
-          >
-            Admin Panel
-          </button>
-          <button
-            className="smart-parking-open-button"
-            onClick={() => {
-              setSmartParkingLocation(locations[0])
-              setCurrentPage('smartParking')
-            }}
-          >
-            <span>🅿️</span>
-            Smart Parking
-            <span>→</span>
-          </button>
-        </div>
-      </header>
-
-      <main>
-        <section className="hero-section" id="dashboard">
-          <div className="hero-content">
-            <span className="eyebrow">🎄 SMART FESTIVAL PARKING</span>
-
-            <h1>Find Your Parking Spot. Enjoy the Festival.</h1>
-
-            <p>
-              Discover available parking spaces, avoid traffic congestion
-              and enjoy a stress-free festive experience.
-            </p>
-
+          <div className="hero-actions">
             <button
+              type="button"
               className="hero-button"
-              onClick={() => setCurrentPage('find')}
+              onClick={() => navigate('/explore')}
             >
-              Find My Parking →
+              Explore Parking Areas →
+            </button>
+            <button
+              type="button"
+              className="hero-secondary-button"
+              disabled={locations.length === 0}
+              onClick={() => {
+                if (locations[0]) {
+                  navigate(`/smart-parking/${locations[0].id}`)
+                }
+              }}
+            >
+              Open Smart Navigation
             </button>
           </div>
+        </div>
 
-          <div className="hero-visual">
-            <div className="parking-illustration">🚗</div>
-            <span className="floating-icon">🎄</span>
-            <span className="floating-icon second">✨</span>
-          </div>
-        </section>
-
-        <section className="stats-section">
-          <div className="stat-card">
-            <span>Total Parking Slots</span>
-            <h2>{totalSlots}</h2>
-          </div>
-
-          <div className="stat-card">
-            <span>Available Slots</span>
-            <h2 className="green-text">{availableSlots}</h2>
-          </div>
-
-          <div className="stat-card">
-            <span>Occupied Slots</span>
-            <h2 className="orange-text">{occupiedSlots}</h2>
-          </div>
-
-          <div className="stat-card">
-            <span>Parking Locations</span>
-            <h2>{locations.length}</h2>
-          </div>
-        </section>
-
-        <section className="parking-section" id="parking">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">PARKING LOCATIONS</span>
-              <h2>Find Your Perfect Parking Spot</h2>
-              <p>Check parking availability around the festival area.</p>
+        <div className="hero-quick-panel">
+          {currentReservation ? (
+            <div className="current-booking-card">
+              <div className="current-booking-top">
+                <span className="eyebrow">CURRENT RESERVATION</span>
+                <span className="status available">
+                  {currentReservation.status}
+                </span>
+              </div>
+              <h3>{currentReservation.locationName}</h3>
+              <p>
+                Booking <code>{currentReservation.bookingId}</code> ·{' '}
+                {currentReservation.slotId
+                  ? `Slot ${currentReservation.slotId}`
+                  : 'Zone auto-assign'}{' '}
+                · {currentReservation.arrivalDate}{' '}
+                {currentReservation.arrivalTime}
+              </p>
+              <div className="current-booking-actions">
+                <button
+                  type="button"
+                  className="card-action-primary"
+                  onClick={() =>
+                    navigate(`/smart-parking/${currentReservation.locationId}`)
+                  }
+                >
+                  Navigate to Slot
+                </button>
+                <button
+                  type="button"
+                  className="card-action-secondary"
+                  onClick={() => navigate('/reservations')}
+                >
+                  View QR Pass
+                </button>
+              </div>
             </div>
+          ) : (
+            <div className="current-booking-card empty">
+              <span className="eyebrow">NO ACTIVE RESERVATION</span>
+              <h3>Ready to park?</h3>
+              <p>
+                Choose a zone below or use Explore Parking to compare capacity,
+                traffic, and walking distance before reserving.
+              </p>
+              <div className="current-booking-actions">
+                <button
+                  type="button"
+                  className="card-action-primary"
+                  onClick={() => navigate('/explore')}
+                >
+                  Find Recommended Zone
+                </button>
+                <button
+                  type="button"
+                  className="card-action-secondary"
+                  onClick={() => navigate('/reservations')}
+                >
+                  My Bookings
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
 
-            <input
-              type="text"
-              placeholder="Search parking locations..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+      {slotReadyWaitlist.length > 0 && (
+        <div className="dashboard-banner-wrap">
+          <StatusBanner
+            variant="success"
+            title="Waitlist slot available!"
+            message={`${slotReadyWaitlist[0].locationName} now has an opening for ${slotReadyWaitlist[0].vehicleNumber}. Open My Bookings to reserve your slot.`}
+            retryLabel="Open Waitlist"
+            onRetry={() => navigate('/reservations')}
+          />
+        </div>
+      )}
+
+      {error && (
+        <div className="dashboard-banner-wrap">
+          <StatusBanner
+            variant="error"
+            title="Unable to load parking data"
+            message={error}
+            onRetry={onRetry}
+          />
+        </div>
+      )}
+
+      {/* Fleet Summary KPIs */}
+      <section
+        className="stats-section stats-six"
+        aria-label="Parking summary metrics"
+      >
+        <div className="stat-card">
+          <span>Parking Zones</span>
+          <h2>{summary.totalZones}</h2>
+        </div>
+
+        <div className="stat-card">
+          <span>Total Slots</span>
+          <h2>{summary.totalSlots}</h2>
+        </div>
+
+        <div className="stat-card">
+          <span>Available Slots</span>
+          <h2 className="green-text">{summary.availableSlots}</h2>
+        </div>
+
+        <div className="stat-card">
+          <span>Occupied Slots</span>
+          <h2 className="orange-text">{summary.occupiedSlots}</h2>
+        </div>
+
+        <div className="stat-card">
+          <span>Reserved Slots</span>
+          <h2 className="blue-text">{summary.reservedSlots}</h2>
+        </div>
+
+        <div className="stat-card">
+          <span>Occupancy Rate</span>
+          <h2>{summary.occupancyPercentage}%</h2>
+        </div>
+      </section>
+
+      {/* Recommended & Nearby Highlights */}
+      {locations.length > 0 && (
+        <section className="highlights-section" aria-label="Recommended and nearby parking">
+          <div className="highlight-column">
+            <div className="highlight-head">
+              <div>
+                <span className="eyebrow">CROWDFLOW TOP PICKS</span>
+                <h2>Recommended Parking Zones</h2>
+              </div>
+              <button
+                type="button"
+                className="highlight-link-btn"
+                onClick={() => navigate('/explore')}
+              >
+                Compare all →
+              </button>
+            </div>
+            <div className="highlight-cards">
+              {topRecommendedZones.length === 0 ? (
+                <p className="highlight-empty">
+                  All zones are currently full or unavailable. Join a waitlist below.
+                </p>
+              ) : (
+                topRecommendedZones.map((zone) => (
+                  <div className="highlight-item" key={`rec-${zone.id}`}>
+                    <div>
+                      <strong>{zone.name}</strong>
+                      <small>
+                        {zone.available} free · {zone.distance} ·{' '}
+                        {zone.traffic} traffic (demo)
+                      </small>
+                    </div>
+                    <div className="highlight-btns">
+                      <button
+                        type="button"
+                        className="card-action-secondary"
+                        onClick={() => navigate(`/smart-parking/${zone.id}`)}
+                      >
+                        Bay View
+                      </button>
+                      <button
+                        type="button"
+                        className="card-action-primary"
+                        onClick={() => navigate(`/reserve/${zone.id}`)}
+                      >
+                        Reserve
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
 
+          <div className="highlight-column">
+            <div className="highlight-head">
+              <div>
+                <span className="eyebrow">CLOSEST TO VENUE</span>
+                <h2>Nearby Parking Locations</h2>
+              </div>
+              <button
+                type="button"
+                className="highlight-link-btn"
+                onClick={() => navigate('/explore')}
+              >
+                View on map →
+              </button>
+            </div>
+            <div className="highlight-cards">
+              {nearbyZones.map((zone) => {
+                const metrics = getZoneMetrics(zone)
+                const status = getZoneStatus(zone)
+                return (
+                  <div className="highlight-item" key={`near-${zone.id}`}>
+                    <div>
+                      <strong>{zone.name}</strong>
+                      <small>
+                        {zone.distance} · {metrics.availableSlots} available ·{' '}
+                        {status}
+                      </small>
+                    </div>
+                    <div className="highlight-btns">
+                      <button
+                        type="button"
+                        className="card-action-secondary"
+                        onClick={() => navigate(`/smart-parking/${zone.id}`)}
+                      >
+                        Smart View
+                      </button>
+                      <button
+                        type="button"
+                        className="card-action-secondary"
+                        onClick={() => {
+                          setSelectedLocationId(zone.id)
+                          document
+                            .getElementById('map')
+                            ?.scrollIntoView({ behavior: 'smooth' })
+                        }}
+                      >
+                        Map
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Searchable & Filterable Zones */}
+      <section className="parking-section" id="parking">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">ALL PARKING ZONES</span>
+            <h2>Live Zone Status &amp; Availability</h2>
+            <p>
+              Search or filter by vehicle category, status, and AccessPark
+              options.
+            </p>
+          </div>
+
+          <input
+            type="text"
+            aria-label="Search parking locations"
+            placeholder="Search parking locations..."
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+          />
+        </div>
+
+        <div className="dashboard-filters" aria-label="Parking filters">
+          <label>
+            Vehicle category
+            <select
+              value={vehicleFilter}
+              onChange={(event) => setVehicleFilter(event.target.value)}
+            >
+              <option value="All">All vehicles</option>
+              {VEHICLE_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            Zone status
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            >
+              <option value="All">All statuses</option>
+              <option value="Available">Available</option>
+              <option value="Limited">Limited</option>
+              <option value="Full">Full</option>
+              <option value="Blocked">Blocked</option>
+              <option value="Maintenance">Maintenance</option>
+            </select>
+          </label>
+
+          <label className="filter-check">
+            <input
+              type="checkbox"
+              checked={accessibleOnly}
+              onChange={(event) => setAccessibleOnly(event.target.checked)}
+            />
+            Accessible bays (demo)
+          </label>
+
+          <label className="filter-check">
+            <input
+              type="checkbox"
+              checked={familyOnly}
+              onChange={(event) => setFamilyOnly(event.target.checked)}
+            />
+            Family drop-off
+          </label>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="filter-reset-button"
+              onClick={resetFilters}
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+
+        {loading ? (
+          <div className="loading-state" role="status">
+            Loading parking zones...
+          </div>
+        ) : (
           <div className="parking-grid">
             {filteredLocations.map((location) => {
-              const available =
-                location.totalSlots - location.occupiedSlots
-
-              const status = getStatus(location)
+              const metrics = getZoneMetrics(location)
+              const status = getZoneStatus(location)
+              const isSelected =
+                selectedLocationId !== null &&
+                String(selectedLocationId) === String(location.id)
+              const zoneBlocked =
+                status === 'Blocked' || status === 'Maintenance'
+              const isFull = !zoneBlocked && metrics.availableSlots <= 0
+              const canReserve = !zoneBlocked && metrics.availableSlots > 0
 
               return (
-                <article className="parking-card" key={location.id}>
+                <article
+                  className={`parking-card ${isSelected ? 'selected-card' : ''}`}
+                  key={location.id}
+                  onClick={() => setSelectedLocationId(location.id)}
+                >
                   <div className="card-top">
-                    <span className="parking-icon">🅿️</span>
-                    <span className={`status ${status.toLowerCase()}`}>
-                      {status}
+                    <span className="parking-icon" aria-hidden="true">
+                      🅿️
                     </span>
+                    <div className="card-badges">
+                      <span
+                        className={`congestion-pill ${(location.congestionLevel || 'Moderate').toLowerCase()}`}
+                      >
+                        {location.congestionLevel || 'Moderate'} traffic
+                      </span>
+                      <span className={`status ${status.toLowerCase()}`}>
+                        {status}
+                      </span>
+                    </div>
                   </div>
 
                   <h3>{location.name}</h3>
                   <p className="address">📍 {location.address}</p>
 
+                  <div className="zone-feature-chips">
+                    {location.accessible && (
+                      <span className="feature-chip">♿ Accessible</span>
+                    )}
+                    {location.familyDropOff && (
+                      <span className="feature-chip">Family Drop-Off</span>
+                    )}
+                    {(location.vehicleTypes || []).map((v) => (
+                      <span key={v} className="feature-chip subtle">
+                        {v}
+                      </span>
+                    ))}
+                  </div>
+
                   <div className="parking-details">
                     <div>
-                      <span>Total Slots</span>
-                      <strong>{location.totalSlots}</strong>
+                      <span>Total</span>
+                      <strong>{metrics.totalSlots}</strong>
                     </div>
-
                     <div>
                       <span>Available</span>
-                      <strong className="green-text">{available}</strong>
+                      <strong className="green-text">
+                        {metrics.availableSlots}
+                      </strong>
                     </div>
-
+                    <div>
+                      <span>Reserved</span>
+                      <strong className="blue-text">
+                        {metrics.reservedSlots}
+                      </strong>
+                    </div>
                     <div>
                       <span>Distance</span>
                       <strong>{location.distance}</strong>
@@ -316,54 +567,746 @@ const handleReservation = (booking) => {
                   <div className="progress-track">
                     <div
                       className="progress-fill"
-                      style={{
-                        width: `${(location.occupiedSlots /
-                            location.totalSlots) * 100
-                          }%`
-                      }}
+                      style={{ width: `${metrics.occupancyPercentage}%` }}
                     />
                   </div>
 
                   <p className="occupancy">
-                    {location.occupiedSlots} slots occupied
+                    {metrics.occupiedSlots} of {metrics.totalSlots} occupied (
+                    {metrics.occupancyPercentage}%)
                   </p>
+
+                  <div className="parking-card-actions">
+                    <button
+                      type="button"
+                      className="card-action-secondary"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        navigate(`/smart-parking/${location.id}`)
+                      }}
+                    >
+                      Smart View
+                    </button>
+                    <button
+                      type="button"
+                      className="card-action-secondary"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        navigate('/explore')
+                      }}
+                    >
+                      Explore Area
+                    </button>
+                    <button
+                      type="button"
+                      className={`card-action-primary ${isFull ? 'card-action-waitlist' : ''}`}
+                      disabled={zoneBlocked}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        navigate(`/reserve/${location.id}`, {
+                          state: { from: '/' }
+                        })
+                      }}
+                    >
+                      {zoneBlocked
+                        ? status
+                        : canReserve
+                          ? 'Reserve'
+                          : 'Join Waitlist'}
+                    </button>
+                  </div>
                 </article>
               )
             })}
           </div>
+        )}
 
-          {filteredLocations.length === 0 && (
-            <p className="empty-message">
-              No parking locations found.
+        {!loading && filteredLocations.length === 0 && (
+          <div className="empty-message">
+            <p>No parking locations match your current search or filters.</p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="filter-reset-button"
+                onClick={resetFilters}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Overview Map */}
+      <section className="map-section" id="map">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">PARKING MAP OVERVIEW</span>
+            <h2>Area Map &amp; Zone Boundaries</h2>
+            <p>
+              Click any zone marker to inspect details, or open Explore Parking
+              for full entrance/exit routing and landmarks.
             </p>
-          )}
-        </section>
-
-        <section className="map-section">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">PARKING MAP</span>
-              <h2>Explore Parking Locations</h2>
-              <p>Find parking zones around the festival area.</p>
-            </div>
           </div>
+          <button
+            type="button"
+            className="hero-secondary-button"
+            onClick={() => navigate('/explore')}
+          >
+            Open Full Explorer →
+          </button>
+        </div>
 
-          <div className="map-legend">
-            <span>🟢 Available</span>
-            <span>🟡 Limited</span>
-            <span>🔴 Almost Full / Full</span>
-          </div>
+        <div className="map-legend">
+          <span>🟢 Available</span>
+          <span>🟡 Limited</span>
+          <span>🔴 Full / Blocked</span>
+          <span>⚪ Maintenance</span>
+          <span>🟣 Landmark (Demo)</span>
+        </div>
 
-          <ParkingMap locations={filteredLocations} />
-        </section>
-      </main>
+        <ParkingMap
+          locations={filteredLocations}
+          selectedLocationId={selectedLocationId}
+          landmarks={SIMULATED_FESTIVAL_LANDMARKS}
+          showFacilityOverlays={true}
+          onSelectLocation={(loc) => setSelectedLocationId(loc.id)}
+          onExploreZone={() => navigate('/explore')}
+          onOpenSmartParking={(loc) => navigate(`/smart-parking/${loc.id}`)}
+          onReserve={(loc) =>
+            navigate(`/reserve/${loc.id}`, { state: { from: '/' } })
+          }
+        />
+      </section>
+    </main>
+  )
+}
 
-      <footer id="about">
-        <h3>🅿️ ParkSmart Fest</h3>
-        <p>Smarter Parking. Happier Festivals.</p>
-        <p>Demo project | Parking availability uses simulated data.</p>
-      </footer>
-    </div>
+function FindParkingRoute({ locations }) {
+  const navigate = useNavigate()
+
+  return (
+    <FindParking
+      locations={locations}
+      onOpenSmartParking={(location) =>
+        navigate(`/smart-parking/${location.id}`, {
+          state: { from: '/explore' }
+        })
+      }
+      onReserve={(location) =>
+        navigate(`/reserve/${location.id}`, {
+          state: { from: '/explore', traffic: location.traffic }
+        })
+      }
+    />
+  )
+}
+
+function FestCastRoute({ locations }) {
+  const navigate = useNavigate()
+  return (
+    <FestCastPanel
+      locations={locations}
+      onBack={() => navigate('/')}
+      onReserve={(locationId) =>
+        navigate(`/reserve/${locationId}`, {
+          state: { from: '/festcast' }
+        })
+      }
+    />
+  )
+}
+
+function SafeExitRoute({ locations, onReportExitStatus }) {
+  const navigate = useNavigate()
+  return (
+    <SafeExitPanel
+      locations={locations}
+      onBack={() => navigate('/')}
+      onReportExitStatus={onReportExitStatus}
+      onOpenEmergency={() => navigate('/emergency')}
+    />
+  )
+}
+
+function QueueSenseRoute({ locations }) {
+  const navigate = useNavigate()
+  return (
+    <QueueSensePanel
+      locations={locations}
+      onBack={() => navigate('/')}
+      onOpenSmartParking={(locId) => navigate(`/smart-parking/${locId}`)}
+      onReserve={(locId) =>
+        navigate(`/reserve/${locId}`, { state: { from: '/queuesense' } })
+      }
+    />
+  )
+}
+
+function ParkBackRoute({
+  locations,
+  reservations,
+  parkedVehicles,
+  onSaveParkedVehicle,
+  onMarkRetrieved
+}) {
+  const navigate = useNavigate()
+  return (
+    <ParkBackPanel
+      locations={locations}
+      reservations={reservations}
+      parkedVehicles={parkedVehicles}
+      onBack={() => navigate('/')}
+      onSaveParkedVehicle={onSaveParkedVehicle}
+      onMarkRetrieved={onMarkRetrieved}
+      onOpenSafeWalk={() => navigate('/safe-exit')}
+    />
+  )
+}
+
+function NotificationsRoute({ notifications, onMarkRead, onMarkAllRead }) {
+  const navigate = useNavigate()
+  return (
+    <NotificationCenter
+      notifications={notifications}
+      onBack={() => navigate('/')}
+      onMarkRead={onMarkRead}
+      onMarkAllRead={onMarkAllRead}
+      onOpenZone={(locId) =>
+        navigate(`/smart-parking/${locId}`, {
+          state: { from: '/notifications' }
+        })
+      }
+      onOpenBookings={() => navigate('/reservations')}
+    />
+  )
+}
+
+function EmergencyRoute({ locations, safetyReports, onSubmitReport }) {
+  const navigate = useNavigate()
+  return (
+    <EmergencyPanel
+      locations={locations}
+      reports={safetyReports}
+      onBack={() => navigate('/')}
+      onOpenSafeExit={() => navigate('/safe-exit')}
+      onSubmitReport={onSubmitReport}
+    />
+  )
+}
+
+function SmartParkingRoute({
+  locations,
+  reservations,
+  onSaveParkBack,
+  onReportSlotIssue
+}) {
+  const { locationId } = useParams()
+  const navigate = useNavigate()
+  const routerLocation = useLocation()
+
+  const activeLocation = locations.find(
+    (loc) => String(loc.id) === String(locationId)
+  )
+  const backPath = routerLocation.state?.from || '/'
+
+  return (
+    <SmartParkingView
+      location={activeLocation || null}
+      locations={locations}
+      reservations={reservations}
+      onSelectZone={(nextId) =>
+        navigate(`/smart-parking/${nextId}`, {
+          replace: true,
+          state: { from: backPath }
+        })
+      }
+      onBack={() => navigate(backPath)}
+      onViewBookings={() => navigate('/reservations')}
+      onSaveParkBack={onSaveParkBack}
+      onReportSlotIssue={onReportSlotIssue}
+      onOpenSafeWalk={() => navigate('/safe-exit')}
+      onReserve={(slot) => {
+        if (!activeLocation) return
+        navigate(`/reserve/${activeLocation.id}`, {
+          state: {
+            from: `/smart-parking/${activeLocation.id}`,
+            selectedSlot: slot.id
+          }
+        })
+      }}
+    />
+  )
+}
+
+function ReservationRoute({
+  locations,
+  waitlist,
+  onConfirm,
+  onJoinWaitlist
+}) {
+  const { locationId } = useParams()
+  const navigate = useNavigate()
+  const routerLocation = useLocation()
+
+  const searchParams = new URLSearchParams(routerLocation.search)
+  const selectedSlot =
+    routerLocation.state?.selectedSlot || searchParams.get('slot') || null
+  const traffic = routerLocation.state?.traffic
+
+  const baseLocation = locations.find(
+    (loc) => String(loc.id) === String(locationId)
+  )
+
+  const resolvedLocation = baseLocation
+    ? {
+        ...baseLocation,
+        ...(selectedSlot ? { selectedSlot } : {}),
+        ...(traffic ? { traffic } : {})
+      }
+    : null
+
+  const backPath = routerLocation.state?.from || '/explore'
+
+  return (
+    <ReservationPanel
+      location={resolvedLocation}
+      locations={locations}
+      waitlist={waitlist}
+      onSelectZone={(nextId) =>
+        navigate(`/reserve/${nextId}`, {
+          replace: true,
+          state: { from: backPath }
+        })
+      }
+      onBack={() => navigate(backPath)}
+      onConfirm={onConfirm}
+      onJoinWaitlist={onJoinWaitlist}
+      onViewHistory={() => navigate('/reservations')}
+      onOpenSmartParking={(loc) =>
+        navigate(`/smart-parking/${loc.id}`, {
+          state: { from: `/reserve/${loc.id}` }
+        })
+      }
+    />
+  )
+}
+
+function ReservationsHistoryRoute({
+  reservations,
+  waitlist,
+  onCancelReservation,
+  onCancelWaitlist
+}) {
+  const navigate = useNavigate()
+
+  return (
+    <ReservationHistory
+      reservations={reservations}
+      waitlist={waitlist}
+      onBack={() => navigate('/')}
+      onFindParking={() =>
+        navigate('/explore', { state: { from: '/reservations' } })
+      }
+      onReserveFromWaitlist={(locId) =>
+        navigate(`/reserve/${locId}`, {
+          state: { from: '/reservations' }
+        })
+      }
+      onCancelReservation={onCancelReservation}
+      onCancelWaitlist={onCancelWaitlist}
+      onOpenSmartParking={(locId) =>
+        navigate(`/smart-parking/${locId}`, {
+          state: { from: '/reservations' }
+        })
+      }
+    />
+  )
+}
+
+function AdminRoute({
+  locations,
+  reservations,
+  waitlist,
+  safetyReports,
+  onDataChanged
+}) {
+  const navigate = useNavigate()
+  const routerLocation = useLocation()
+  const backPath = routerLocation.state?.from || '/'
+
+  return (
+    <AdminPanel
+      locations={locations}
+      reservations={reservations}
+      waitlist={waitlist}
+      safetyReports={safetyReports}
+      onDataChanged={onDataChanged}
+      onBack={() => navigate(backPath)}
+    />
+  )
+}
+
+function App() {
+  const [search, setSearch] = useState('')
+  const [locations, setLocations] = useState([])
+  const [reservations, setReservations] = useState([])
+  const [waitlist, setWaitlist] = useState([])
+  const [notifications, setNotifications] = useState([])
+  const [safetyReports, setSafetyReports] = useState([])
+  const [parkedVehicles, setParkedVehicles] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setLoadError('')
+
+    const [locResult, resResult, wlResult, ntfResult, repResult, pbResult] =
+      await Promise.all([
+        parkingApi.getLocations(),
+        parkingApi.getReservations(),
+        parkingApi.getWaitlist(),
+        parkingApi.getNotifications(),
+        parkingApi.getSafetyReports(),
+        parkingApi.getParkedVehicles()
+      ])
+
+    if (!locResult.ok) {
+      setLoadError(
+        locResult.error?.message || 'Unable to load parking locations.'
+      )
+      setLoading(false)
+      return
+    }
+
+    setLocations(Array.isArray(locResult.data) ? locResult.data : [])
+    setReservations(
+      resResult.ok && Array.isArray(resResult.data) ? resResult.data : []
+    )
+    setWaitlist(wlResult.ok && Array.isArray(wlResult.data) ? wlResult.data : [])
+    setNotifications(
+      ntfResult.ok && Array.isArray(ntfResult.data) ? ntfResult.data : []
+    )
+    setSafetyReports(
+      repResult.ok && Array.isArray(repResult.data) ? repResult.data : []
+    )
+    setParkedVehicles(
+      pbResult.ok && Array.isArray(pbResult.data) ? pbResult.data : []
+    )
+    setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+
+  const applyResultSlices = useCallback(
+    async (data) => {
+      let touched = false
+      if (Array.isArray(data?.locations)) {
+        setLocations(data.locations)
+        touched = true
+      }
+      if (Array.isArray(data?.reservations)) {
+        setReservations(data.reservations)
+        touched = true
+      }
+      if (Array.isArray(data?.waitlist)) {
+        setWaitlist(data.waitlist)
+        touched = true
+      }
+      if (Array.isArray(data?.notifications)) {
+        setNotifications(data.notifications)
+        touched = true
+      }
+      if (Array.isArray(data?.reports)) {
+        setSafetyReports(data.reports)
+        touched = true
+      }
+      if (Array.isArray(data?.parkedVehicles)) {
+        setParkedVehicles(data.parkedVehicles)
+        touched = true
+      }
+      if (!touched) {
+        await loadData()
+      }
+    },
+    [loadData]
+  )
+
+  const handleReservation = useCallback(
+    async (payload) => {
+      const result = await parkingApi.createReservation(payload)
+      if (result.ok) {
+        await applyResultSlices(result.data)
+      }
+      return result
+    },
+    [applyResultSlices]
+  )
+
+  const handleCancelReservation = useCallback(
+    async (bookingId, reason, actor) => {
+      const result = await parkingApi.cancelReservation(bookingId, reason, actor)
+      if (result.ok) {
+        await applyResultSlices(result.data)
+      }
+      return result
+    },
+    [applyResultSlices]
+  )
+
+  const handleJoinWaitlist = useCallback(
+    async (payload) => {
+      const result = await parkingApi.joinWaitlist(payload)
+      if (result.ok) {
+        await applyResultSlices(result.data)
+      }
+      return result
+    },
+    [applyResultSlices]
+  )
+
+  const handleCancelWaitlist = useCallback(
+    async (waitlistId, actor) => {
+      const result = await parkingApi.cancelWaitlistEntry(waitlistId, actor)
+      if (result.ok) {
+        await applyResultSlices(result.data)
+      }
+      return result
+    },
+    [applyResultSlices]
+  )
+
+  const handleReportExitStatus = useCallback(
+    async (locationId, exitId, status, note) => {
+      const result = await parkingApi.reportBlockedExit(
+        locationId,
+        exitId,
+        status,
+        note
+      )
+      if (result.ok) {
+        await applyResultSlices(result.data)
+      }
+      return result
+    },
+    [applyResultSlices]
+  )
+
+  const handleSubmitSafetyReport = useCallback(
+    async (payload) => {
+      const result = await parkingApi.submitSafetyReport(payload)
+      if (result.ok) {
+        await applyResultSlices(result.data)
+      }
+      return result
+    },
+    [applyResultSlices]
+  )
+
+  const handleMarkNotificationRead = useCallback(async (notificationId) => {
+    const res = await parkingApi.markNotificationRead(notificationId)
+    if (res.ok && Array.isArray(res.data)) {
+      setNotifications(res.data)
+    }
+  }, [])
+
+  const handleMarkAllNotificationsRead = useCallback(async () => {
+    const res = await parkingApi.markAllNotificationsRead()
+    if (res.ok && Array.isArray(res.data)) {
+      setNotifications(res.data)
+    }
+  }, [])
+
+  const handleSaveParkBack = useCallback(
+    async (payload) => {
+      const res = await parkingApi.saveParkedVehicle(payload)
+      if (res.ok) {
+        await applyResultSlices(res.data)
+      }
+      return res
+    },
+    [applyResultSlices]
+  )
+
+  const handleMarkVehicleRetrieved = useCallback(
+    async (parkedId) => {
+      const res = await parkingApi.markVehicleRetrieved(parkedId)
+      if (res.ok) {
+        await applyResultSlices(res.data)
+      }
+      return res
+    },
+    [applyResultSlices]
+  )
+
+  const parkedVehicleCount = useMemo(
+    () => parkedVehicles.filter((item) => item.status === 'Parked').length,
+    [parkedVehicles]
+  )
+
+  const activeBookingCount = useMemo(
+    () =>
+      reservations.filter(
+        (item) => item.status === 'Confirmed' || item.status === 'Checked In'
+      ).length,
+    [reservations]
+  )
+
+  const unreadNotificationCount = useMemo(
+    () => notifications.filter((item) => !item.read).length,
+    [notifications]
+  )
+
+  const slotReadyWaitlist = useMemo(
+    () => waitlist.filter((item) => item.status === 'Slot Available'),
+    [waitlist]
+  )
+
+  return (
+    <BrowserRouter>
+      <AppShell
+        activeBookingCount={activeBookingCount}
+        unreadNotificationCount={unreadNotificationCount}
+        parkedVehicleCount={parkedVehicleCount}
+        defaultLocationId={locations[0]?.id ?? 1}
+      >
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <DashboardPage
+                locations={locations}
+                reservations={reservations}
+                slotReadyWaitlist={slotReadyWaitlist}
+                loading={loading}
+                error={loadError}
+                onRetry={loadData}
+                search={search}
+                onSearchChange={setSearch}
+              />
+            }
+          />
+          <Route
+            path="/explore"
+            element={<FindParkingRoute locations={locations} />}
+          />
+          <Route
+            path="/find"
+            element={<FindParkingRoute locations={locations} />}
+          />
+          <Route
+            path="/smart-parking"
+            element={
+              locations[0] ? (
+                <Navigate to={`/smart-parking/${locations[0].id}`} replace />
+              ) : (
+                <Navigate to="/" replace />
+              )
+            }
+          />
+          <Route
+            path="/smart-parking/:locationId"
+            element={
+              <SmartParkingRoute
+                locations={locations}
+                reservations={reservations}
+                onSaveParkBack={handleSaveParkBack}
+                onReportSlotIssue={handleSubmitSafetyReport}
+              />
+            }
+          />
+          <Route path="/reserve" element={<Navigate to="/explore" replace />} />
+          <Route
+            path="/reserve/:locationId"
+            element={
+              <ReservationRoute
+                locations={locations}
+                waitlist={waitlist}
+                onConfirm={handleReservation}
+                onJoinWaitlist={handleJoinWaitlist}
+              />
+            }
+          />
+          <Route
+            path="/reservations"
+            element={
+              <ReservationsHistoryRoute
+                reservations={reservations}
+                waitlist={waitlist}
+                onCancelReservation={handleCancelReservation}
+                onCancelWaitlist={handleCancelWaitlist}
+              />
+            }
+          />
+          <Route
+            path="/festcast"
+            element={<FestCastRoute locations={locations} />}
+          />
+          <Route
+            path="/safe-exit"
+            element={
+              <SafeExitRoute
+                locations={locations}
+                onReportExitStatus={handleReportExitStatus}
+              />
+            }
+          />
+          <Route
+            path="/queuesense"
+            element={<QueueSenseRoute locations={locations} />}
+          />
+          <Route
+            path="/parkback"
+            element={
+              <ParkBackRoute
+                locations={locations}
+                reservations={reservations}
+                parkedVehicles={parkedVehicles}
+                onSaveParkedVehicle={handleSaveParkBack}
+                onMarkRetrieved={handleMarkVehicleRetrieved}
+              />
+            }
+          />
+          <Route
+            path="/notifications"
+            element={
+              <NotificationsRoute
+                notifications={notifications}
+                onMarkRead={handleMarkNotificationRead}
+                onMarkAllRead={handleMarkAllNotificationsRead}
+              />
+            }
+          />
+          <Route
+            path="/emergency"
+            element={
+              <EmergencyRoute
+                locations={locations}
+                safetyReports={safetyReports}
+                onSubmitReport={handleSubmitSafetyReport}
+              />
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <AdminRoute
+                locations={locations}
+                reservations={reservations}
+                waitlist={waitlist}
+                safetyReports={safetyReports}
+                onDataChanged={applyResultSlices}
+              />
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppShell>
+      <VoiceParkWidget locations={locations} reservations={reservations} />
+    </BrowserRouter>
   )
 }
 

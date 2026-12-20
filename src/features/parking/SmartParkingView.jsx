@@ -1,101 +1,215 @@
-
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { appConfig } from '../../config/appConfig'
+import { VEHICLE_CATEGORIES } from '../../data/parkingData'
+import {
+  buildVisualSlots,
+  calculateGeoDistanceMeters,
+  formatGeoDistance,
+  getZoneMetrics,
+  getZoneStatus
+} from '../../utils/parkingMetrics'
+import StatusBanner from '../../components/common/StatusBanner'
+import ParkingLotCanvas, {
+  buildLaneRoutePoints,
+  buildTurnInstructions,
+  computePolylineSegments
+} from './ParkingLotCanvas'
+import ParkingCameraSection from './ParkingCameraSection'
 import './SmartParkingView.css'
 
-function SmartParkingView({ location, onBack, onReserve }) {
-  const [selectedSlot, setSelectedSlot] = useState(null)
+function SmartParkingView({
+  location,
+  locations = [],
+  reservations = [],
+  onSelectZone,
+  onBack,
+  onReserve,
+  onViewBookings,
+  onSaveParkBack,
+  onReportSlotIssue,
+  onOpenSafeWalk
+}) {
+  const [selectedSlotId, setSelectedSlotId] = useState(null)
+  const [vehicleFilter, setVehicleFilter] = useState('All')
+  const [accessibleOnly, setAccessibleOnly] = useState(false)
+  const [evOnly, setEvOnly] = useState(false)
   const [navigating, setNavigating] = useState(false)
   const [progress, setProgress] = useState(0)
   const [arrived, setArrived] = useState(false)
+  const [parkBackSaved, setParkBackSaved] = useState(false)
+  const [actionBanner, setActionBanner] = useState(null)
 
   const [gpsEnabled, setGpsEnabled] = useState(false)
   const [gpsPosition, setGpsPosition] = useState(null)
   const [gpsError, setGpsError] = useState('')
+  const [outdoorRouteInfo, setOutdoorRouteInfo] = useState(null)
 
   const watchId = useRef(null)
+  const rafRef = useRef(null)
+  const currentLocationIdRef = useRef(location?.id)
 
-  const slots = useMemo(() => {
+  const slots = useMemo(() => buildVisualSlots(location), [location])
+  const metrics = useMemo(() => getZoneMetrics(location), [location])
+  const zoneStatus = getZoneStatus(location)
+
+  const userZoneReservations = useMemo(() => {
     if (!location) return []
-
-    const reservedSlotIds = location.reservedSlotIds || []
-    const totalVisualSlots = 24
-
-    const baselineOccupied = Math.max(
-      0,
-      location.occupiedSlots - reservedSlotIds.length
+    return reservations.filter(
+      (booking) =>
+        String(booking.locationId) === String(location.id) &&
+        (booking.status === 'Confirmed' || booking.status === 'Checked In')
     )
+  }, [reservations, location])
 
-    const occupiedCount = Math.round(
-      (location.totalSlots > 0
-        ? baselineOccupied / location.totalSlots
-        : 0) * totalVisualSlots
-    )
-
-    return Array.from({ length: totalVisualSlots }, (_, index) => {
-      const id = `A${String(index + 1).padStart(2, '0')}`
-
-      const occupied =
-        reservedSlotIds.includes(id) || index < occupiedCount
-
-      return {
-        id,
-        status: occupied ? 'occupied' : 'available',
-        index
-      }
-    })
-  }, [location])
-
-  const selectedIndex = slots.findIndex(
-    slot => slot.id === selectedSlot
+  const userReservedSlotIds = useMemo(
+    () =>
+      userZoneReservations
+        .map((booking) => booking.slotId)
+        .filter(Boolean),
+    [userZoneReservations]
   )
 
-  const targetX = selectedIndex >= 0
-    ? 8.33 + (selectedIndex % 6) * 16.67
-    : 50
+  useEffect(() => {
+    if (currentLocationIdRef.current !== location?.id) {
+      currentLocationIdRef.current = location?.id
+      setSelectedSlotId(userReservedSlotIds[0] || null)
+      setNavigating(false)
+      setProgress(0)
+      setArrived(false)
+      setParkBackSaved(false)
+      setActionBanner(null)
+    }
+  }, [location?.id, userReservedSlotIds])
 
-  const targetY = selectedIndex >= 0
-    ? 18 + Math.floor(selectedIndex / 6) * 19
-    : 96
+  const selectedSlot = useMemo(
+    () => slots.find((slot) => slot.id === selectedSlotId) || null,
+    [slots, selectedSlotId]
+  )
 
-  const estimatedDistance = selectedIndex >= 0
-    ? Math.round(
-        35 +
-        Math.floor(selectedIndex / 6) * 12 +
-        (selectedIndex % 6) * 4
-      )
-    : 0
+  const routePoints = useMemo(
+    () => buildLaneRoutePoints(selectedSlot),
+    [selectedSlot]
+  )
+
+  const estimatedDistance = useMemo(() => {
+    if (!selectedSlot) return 0
+    const { totalLength } = computePolylineSegments(routePoints)
+    return Math.round(totalLength * 0.9)
+  }, [selectedSlot, routePoints])
 
   const remainingDistance = Math.ceil(
     estimatedDistance * (1 - progress / 100)
   )
 
+  const estimatedSeconds = useMemo(() => {
+    if (!selectedSlot) return 0
+    return Math.max(4, Math.round(estimatedDistance / 12))
+  }, [selectedSlot, estimatedDistance])
+
+  const remainingSeconds = Math.ceil(
+    estimatedSeconds * (1 - progress / 100)
+  )
+
+  const turnDirection = useMemo(
+    () =>
+      buildTurnInstructions(
+        selectedSlot,
+        location?.entrancePoint?.name || 'Main Vehicle Gate'
+      ),
+    [selectedSlot, location?.entrancePoint?.name]
+  )
+
   useEffect(() => {
-    if (!navigating) return
+    if (!gpsPosition || !location) {
+      setOutdoorRouteInfo(null)
+      return undefined
+    }
 
-    const interval = setInterval(() => {
-      setProgress(previous => {
-        const next = Math.min(previous + 2, 100)
+    const entryLat = location.entrancePoint?.lat ?? location.lat
+    const entryLng = location.entrancePoint?.lng ?? location.lng
+    const straightMeters = calculateGeoDistanceMeters(
+      gpsPosition.latitude,
+      gpsPosition.longitude,
+      entryLat,
+      entryLng
+    )
 
-        if (next === 100) {
-          clearInterval(interval)
-          setArrived(true)
-          setNavigating(false)
-        }
-
-        return next
+    if (!appConfig.routingApiUrl) {
+      setOutdoorRouteInfo({
+        isRealRouting: false,
+        distanceText: formatGeoDistance(straightMeters),
+        etaText:
+          straightMeters !== null
+            ? `~${Math.max(1, Math.round(straightMeters / 400))} min (straight-line estimate)`
+            : 'N/A'
       })
-    }, 100)
+      return undefined
+    }
 
-    return () => clearInterval(interval)
+    const controller = new AbortController()
+    const url = `${appConfig.routingApiUrl}/route/v1/driving/${gpsPosition.longitude},${gpsPosition.latitude};${entryLng},${entryLat}?overview=false`
+    fetch(url, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Routing unavailable'))))
+      .then((json) => {
+        const route = json?.routes?.[0]
+        if (route) {
+          setOutdoorRouteInfo({
+            isRealRouting: true,
+            distanceText: formatGeoDistance(Math.round(route.distance)),
+            etaText: `${Math.max(1, Math.round(route.duration / 60))} min drive`
+          })
+        }
+      })
+      .catch(() => {
+        setOutdoorRouteInfo({
+          isRealRouting: false,
+          distanceText: formatGeoDistance(straightMeters),
+          etaText:
+            straightMeters !== null
+              ? `~${Math.max(1, Math.round(straightMeters / 400))} min (straight-line fallback)`
+              : 'N/A'
+        })
+      })
+
+    return () => controller.abort()
+  }, [gpsPosition, location])
+
+  useEffect(() => {
+    if (!navigating) return undefined
+
+    const durationMs = 2800
+    const startTime = performance.now()
+
+    const tick = (now) => {
+      const elapsed = now - startTime
+      const pct = Math.min(100, (elapsed / durationMs) * 100)
+      setProgress(pct)
+
+      if (pct >= 100) {
+        setNavigating(false)
+        setArrived(true)
+        rafRef.current = null
+        return
+      }
+      rafRef.current = requestAnimationFrame(tick)
+    }
+
+    rafRef.current = requestAnimationFrame(tick)
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current)
+        rafRef.current = null
+      }
+    }
   }, [navigating])
 
   useEffect(() => {
     return () => {
-      if (
-        watchId.current !== null &&
-        navigator.geolocation
-      ) {
+      if (watchId.current !== null && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchId.current)
+      }
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current)
       }
     }
   }, [])
@@ -103,32 +217,40 @@ function SmartParkingView({ location, onBack, onReserve }) {
   if (!location) {
     return (
       <div className="smart-parking-page">
-        <h2>Parking zone not found.</h2>
-        <button onClick={onBack}>Go Back</button>
+        {onBack && (
+          <button type="button" className="smart-back-button" onClick={onBack}>
+            ← Back
+          </button>
+        )}
+        <div className="parking-visual-card">
+          <h2>Parking zone not found.</h2>
+          <p>Select a valid parking zone from the dashboard.</p>
+        </div>
       </div>
     )
   }
 
   const startGpsTracking = () => {
     if (!navigator.geolocation) {
-      setGpsError('GPS is not supported by this browser.')
+      setGpsError('Browser geolocation is not supported on this device.')
       return
     }
-
     setGpsError('')
-
     watchId.current = navigator.geolocation.watchPosition(
-      position => {
+      (position) => {
         setGpsPosition({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           accuracy: Math.round(position.coords.accuracy)
         })
-
         setGpsEnabled(true)
       },
-      error => {
-        setGpsError(error.message)
+      (error) => {
+        setGpsError(
+          error.code === 1
+            ? 'Location permission denied. Indoor bay simulation still works below.'
+            : error.message
+        )
         setGpsEnabled(false)
       },
       {
@@ -140,301 +262,566 @@ function SmartParkingView({ location, onBack, onReserve }) {
   }
 
   const stopGpsTracking = () => {
-    if (watchId.current !== null) {
+    if (watchId.current !== null && navigator.geolocation) {
       navigator.geolocation.clearWatch(watchId.current)
       watchId.current = null
     }
-
     setGpsEnabled(false)
     setGpsPosition(null)
+    setOutdoorRouteInfo(null)
   }
 
   const handleNavigation = () => {
     if (!selectedSlot || navigating) return
-
     setProgress(0)
     setArrived(false)
     setNavigating(true)
   }
 
-  const handleReserve = () => {
-    const slot = slots.find(item => item.id === selectedSlot)
+  const handleResetRoute = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
+    setNavigating(false)
+    setProgress(0)
+    setArrived(false)
+  }
 
-    if (slot?.status === 'available' && onReserve) {
-      onReserve(slot)
+  const handleSelectSlot = (slot) => {
+    setSelectedSlotId(slot.id)
+    setParkBackSaved(false)
+    handleResetRoute()
+  }
+
+  const handleReserve = () => {
+    if (selectedSlot?.status === 'available' && onReserve) {
+      onReserve(selectedSlot)
     }
   }
 
-  const vehicleX =
-    50 + (targetX - 50) * progress / 100
+  const handleSaveToParkBack = async () => {
+    if (!onSaveParkBack || !selectedSlot) return
+    const matchingBooking = userZoneReservations.find(
+      (b) => b.slotId === selectedSlot.id
+    ) || userZoneReservations[0]
 
-  const vehicleY =
-    96 + (targetY - 96) * progress / 100
+    const res = await onSaveParkBack({
+      locationId: location.id,
+      slotId: selectedSlot.id,
+      bookingId: matchingBooking?.bookingId || null,
+      vehicleNumber: matchingBooking?.vehicleNumber || '',
+      vehicleType: matchingBooking?.vehicleType || 'Car',
+      note: `Saved after arrival at ${selectedSlot.id}`,
+      gpsReference: gpsPosition || null
+    })
+
+    if (res?.ok) {
+      setParkBackSaved(true)
+      setActionBanner({
+        variant: 'success',
+        message: `Saved ${location.name} · Bay ${selectedSlot.id} to ParkBack so you can find your car later.`
+      })
+    } else {
+      setActionBanner({
+        variant: 'error',
+        message: res?.error?.message || 'Unable to save location to ParkBack.'
+      })
+    }
+  }
+
+  const handleReportSlotGuard = async (category) => {
+    if (!onReportSlotIssue) return
+    const res = await onReportSlotIssue({
+      category,
+      locationId: location.id,
+      description:
+        category === 'unauthorized_occupation'
+          ? `SlotGuard alert: Unauthorized vehicle occupying ${selectedSlot ? `bay ${selectedSlot.id}` : 'reserved bay'} in ${location.name}.`
+          : `SlotGuard alert: Internal driving lane obstruction reported in ${location.name}${selectedSlot ? ` near bay ${selectedSlot.id}` : ''}.`
+    })
+
+    if (res?.ok) {
+      setActionBanner({
+        variant: 'warning',
+        message:
+          'SlotGuard report logged for parking security & admin review.'
+      })
+    } else {
+      setActionBanner({
+        variant: 'error',
+        message: res?.error?.message || 'Unable to submit SlotGuard report.'
+      })
+    }
+  }
+
+  const visualCounts = slots.reduce(
+    (acc, slot) => {
+      acc[slot.status] = (acc[slot.status] || 0) + 1
+      return acc
+    },
+    { available: 0, occupied: 0, reserved: 0, blocked: 0 }
+  )
+
+  const selectedSlotBookedByUser =
+    selectedSlot && userReservedSlotIds.includes(selectedSlot.id)
+
+  const arrivalStatusText = !selectedSlot
+    ? 'Select a bay'
+    : arrived
+      ? 'Arrived at Bay ✓'
+      : navigating
+        ? `Navigating (${Math.round(progress)}%)`
+        : 'Ready to navigate'
 
   return (
     <div className="smart-parking-page">
-
-      <button className="smart-back-button" onClick={onBack}>
-        ← Back to parking
-      </button>
+      {onBack && (
+        <button type="button" className="smart-back-button" onClick={onBack}>
+          ← Back
+        </button>
+      )}
 
       <header className="smart-parking-header">
-        <span>SMART PARKING / VISUAL NAVIGATION</span>
-        <h1>{location.name}</h1>
-        <p>Select a free parking space and navigate to it.</p>
+        <div className="smart-header-top">
+          <div>
+            <span>SMART NAVIGATION / LIVE VISUAL FACILITY</span>
+            <h1>{location.name}</h1>
+            <p>
+              Explore the physical parking layout, filter EV or accessible bays,
+              preview lane routing, and save your parked spot to ParkBack.
+            </p>
+          </div>
+
+          {locations.length > 1 && onSelectZone && (
+            <label className="zone-switcher">
+              Switch parking zone
+              <select
+                value={location.id}
+                onChange={(event) => onSelectZone(event.target.value)}
+              >
+                {locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name} ({getZoneMetrics(loc).availableSlots} free)
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
       </header>
+
+      {actionBanner && (
+        <StatusBanner
+          variant={actionBanner.variant}
+          message={actionBanner.message}
+          onDismiss={() => setActionBanner(null)}
+        />
+      )}
+
+      {(zoneStatus === 'Blocked' || zoneStatus === 'Maintenance') && (
+        <div className="smart-zone-alert" role="alert">
+          <strong>Zone {zoneStatus}:</strong>{' '}
+          {location.blockedReason ||
+            'Reservations are temporarily disabled for this parking zone.'}
+        </div>
+      )}
+
+      {userZoneReservations.length > 0 && (
+        <div className="smart-user-booking-banner" role="status">
+          <div>
+            <strong>Your Active Reservation Here:</strong>{' '}
+            {userZoneReservations[0].bookingId} ·{' '}
+            {userZoneReservations[0].slotId
+              ? `Slot ${userZoneReservations[0].slotId} (highlighted in blue with YOURS badge)`
+              : 'Zone auto-assigned slot'}{' '}
+            · {userZoneReservations[0].arrivalDate}{' '}
+            {userZoneReservations[0].arrivalTime}
+          </div>
+          <div className="smart-banner-btns">
+            {userZoneReservations[0].slotId && (
+              <button
+                type="button"
+                className="smart-banner-btn"
+                onClick={() => {
+                  setSelectedSlotId(userZoneReservations[0].slotId)
+                  handleResetRoute()
+                }}
+              >
+                Route to My Slot
+              </button>
+            )}
+            {onViewBookings && (
+              <button
+                type="button"
+                className="smart-banner-btn secondary"
+                onClick={onViewBookings}
+              >
+                My Bookings
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="smart-parking-summary">
         <div>
           <span>Zone capacity</span>
-          <strong>{location.totalSlots}</strong>
+          <strong>{metrics.totalSlots}</strong>
         </div>
-
-        <div>
-          <span>Occupied</span>
-          <strong>{location.occupiedSlots}</strong>
-        </div>
-
         <div>
           <span>Available</span>
-          <strong>
-            {location.totalSlots - location.occupiedSlots}
-          </strong>
+          <strong className="smart-green">{metrics.availableSlots}</strong>
+        </div>
+        <div>
+          <span>Occupied</span>
+          <strong className="smart-red">{metrics.occupiedSlots}</strong>
+        </div>
+        <div>
+          <span>Reserved</span>
+          <strong className="smart-blue">{metrics.reservedSlots}</strong>
         </div>
       </div>
 
-      <section className="parking-visual-card">
+      {/* Navigation Experience Summary Strip */}
+      <section className="navigation-hud-card" aria-label="Parking navigation summary">
+        <div className="navigation-hud-head">
+          <h2>Parking Navigation Overview</h2>
+          <span className="demo-label">ILLUSTRATIVE INDOOR ROUTING</span>
+        </div>
 
+        <div className="navigation-hud-grid">
+          <div>
+            <span>Current Location</span>
+            <strong>
+              {gpsPosition
+                ? `${gpsPosition.latitude.toFixed(4)}, ${gpsPosition.longitude.toFixed(4)}`
+                : 'Device GPS off'}
+            </strong>
+          </div>
+          <div>
+            <span>Parking Entrance</span>
+            <strong>{location.entrancePoint?.name || 'Main Vehicle Gate'}</strong>
+          </div>
+          <div>
+            <span>Selected Zone</span>
+            <strong>{location.name}</strong>
+          </div>
+          <div>
+            <span>Selected Slot</span>
+            <strong>{selectedSlot ? selectedSlot.id : 'None selected'}</strong>
+          </div>
+          <div>
+            <span>Distance</span>
+            <strong>
+              {selectedSlot ? `~${estimatedDistance}m indoor` : '—'}
+              {outdoorRouteInfo ? ` · ${outdoorRouteInfo.distanceText} to gate` : ''}
+            </strong>
+          </div>
+          <div>
+            <span>Estimated Time</span>
+            <strong>
+              {selectedSlot
+                ? `~${navigating ? remainingSeconds : estimatedSeconds}s bay (sim)`
+                : '—'}
+              {outdoorRouteInfo ? ` · ${outdoorRouteInfo.etaText}` : ''}
+            </strong>
+          </div>
+          <div>
+            <span>Arrival Status</span>
+            <strong>{arrivalStatusText}</strong>
+          </div>
+          <div>
+            <span>Entry Queue (Demo)</span>
+            <strong>
+              ~{location.estimatedWaitMinutes ?? 5} min ({location.queueLengthVehicles ?? 0} cars)
+            </strong>
+          </div>
+        </div>
+
+        <p className="navigation-direction-line">
+          <strong>Route Direction:</strong> {turnDirection}
+        </p>
+      </section>
+
+      <section className="parking-visual-card">
         <div className="parking-visual-heading">
           <div>
-            <h2>Bird's-eye parking view</h2>
-            <p>24 illustrative parking spaces</p>
+            <h2>Physical Parking Area View</h2>
+            <p>
+              24 illustrative bays · {visualCounts.available} free ·{' '}
+              {visualCounts.occupied} occupied · {visualCounts.reserved} reserved
+            </p>
           </div>
-
-          <span className="demo-label">SIMULATED</span>
+          <span className="demo-label">SIMULATED VEHICLE MOVEMENT</span>
         </div>
 
-        <div className="parking-legend">
-          <span><i className="legend-available" /> Available</span>
-          <span><i className="legend-occupied" /> Occupied</span>
-          <span><i className="legend-selected" /> Selected</span>
+        <div className="smart-filters-bar">
+          <label>
+            Vehicle compatibility
+            <select
+              value={vehicleFilter}
+              onChange={(event) => setVehicleFilter(event.target.value)}
+            >
+              <option value="All">All vehicles</option>
+              <option value="Two-Wheeler">Two-Wheeler (Bike/Scooter)</option>
+              <option value="Four-Wheeler">Four-Wheeler (Car/EV/Van)</option>
+              {VEHICLE_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="smart-checkbox">
+            <input
+              type="checkbox"
+              checked={accessibleOnly}
+              onChange={(event) => setAccessibleOnly(event.target.checked)}
+            />
+            ♿ Accessible &amp; drop-off bays
+          </label>
+
+          <label className="smart-checkbox">
+            <input
+              type="checkbox"
+              checked={evOnly}
+              onChange={(event) => setEvOnly(event.target.checked)}
+            />
+            ⚡ EV charging bays
+          </label>
         </div>
 
-        <div className="parking-lot">
-
-          <div className="parking-slots-grid">
-            {slots.map(slot => (
-              <button
-                key={slot.id}
-                className={`parking-slot ${slot.status} ${
-                  selectedSlot === slot.id ? 'selected' : ''
-                }`}
-                disabled={
-                  slot.status === 'occupied' || navigating
-                }
-                onClick={() => {
-                  setSelectedSlot(slot.id)
-                  setNavigating(false)
-                  setProgress(0)
-                  setArrived(false)
-                }}
-              >
-                <span className="slot-car">
-                  {slot.status === 'occupied' ? '🚙' : 'P'}
-                </span>
-
-                <strong>{slot.id}</strong>
-
-                <small>
-                  {slot.status === 'occupied' ? 'Occupied' : 'Free'}
-                </small>
-              </button>
-            ))}
-          </div>
-
-          <svg
-            className="parking-route"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-          >
-            {selectedIndex >= 0 && (
-              <line
-                x1="50"
-                y1="96"
-                x2={targetX}
-                y2={targetY}
-                stroke="#2563eb"
-                strokeWidth="0.8"
-                strokeDasharray="2 1.5"
-              />
-            )}
-          </svg>
-
-          <div
-            className="demo-vehicle moving"
-            style={{
-              left: `${vehicleX}%`,
-              top: `${vehicleY}%`
-            }}
-          >
-            🚗
-          </div>
-
-          <div className="parking-entrance">
-            ↓ VEHICLE ENTRANCE
-          </div>
-
-        </div>
+        <ParkingLotCanvas
+          location={location}
+          slots={slots}
+          selectedSlotId={selectedSlotId}
+          userReservedSlotIds={userReservedSlotIds}
+          navigating={navigating}
+          progress={progress}
+          vehicleFilter={vehicleFilter}
+          accessibleOnly={accessibleOnly}
+          evOnly={evOnly}
+          onSelectSlot={handleSelectSlot}
+        />
 
         <div className="parking-selection">
-
           <div>
             <span>Selected space</span>
-            <strong>{selectedSlot || 'No space selected'}</strong>
+            <strong>
+              {selectedSlot
+                ? `${selectedSlot.id} · ${selectedSlot.slotCategory}`
+                : 'No space selected'}
+            </strong>
+            {selectedSlot && (
+              <small className="selected-meta">
+                Compatible: {selectedSlot.compatibleVehicles.join(', ')}
+              </small>
+            )}
           </div>
 
           <div className="parking-actions">
             <button
+              type="button"
               className="parking-navigation-button"
               disabled={!selectedSlot || navigating || arrived}
               onClick={handleNavigation}
             >
-              {navigating ? 'Navigating...' : 'Start Navigation'}
+              {navigating
+                ? 'Navigating Lanes...'
+                : arrived
+                  ? 'Arrived ✓'
+                  : 'Start Lane Navigation'}
             </button>
+
+            {(navigating || arrived || progress > 0) && (
+              <button
+                type="button"
+                className="parking-reset-button"
+                onClick={handleResetRoute}
+              >
+                Reset
+              </button>
+            )}
+
+            {selectedSlot && onSaveParkBack && (
+              <button
+                type="button"
+                className="parking-parkback-button"
+                disabled={parkBackSaved}
+                onClick={handleSaveToParkBack}
+              >
+                {parkBackSaved ? 'Saved to ParkBack ✓' : 'Save Spot (ParkBack)'}
+              </button>
+            )}
 
             <button
+              type="button"
               className="parking-reserve-button"
-              disabled={!selectedSlot || navigating}
-              onClick={handleReserve}
+              disabled={
+                !selectedSlot ||
+                (selectedSlot.status !== 'available' && !selectedSlotBookedByUser) ||
+                navigating ||
+                zoneStatus === 'Blocked' ||
+                zoneStatus === 'Maintenance'
+              }
+              onClick={
+                selectedSlotBookedByUser && onViewBookings
+                  ? onViewBookings
+                  : handleReserve
+              }
             >
-              Reserve this space
+              {selectedSlotBookedByUser
+                ? 'View My Booking Pass'
+                : 'Reserve Selected Slot'}
             </button>
           </div>
-
-          {(navigating || arrived || progress > 0) && (
-            <div className="journey-status">
-
-              <div className="journey-distance">
-                <span>
-                  {arrived ? 'Destination reached' : 'Remaining distance'}
-                </span>
-
-                <strong>
-                  {arrived
-                    ? 'Arrived ✓'
-                    : `${remainingDistance} metres`}
-                </strong>
-              </div>
-
-              <div className="journey-progress">
-                <div style={{ width: `${progress}%` }} />
-              </div>
-
-              <p>
-                {arrived
-                  ? `Your demo vehicle has reached ${selectedSlot}.`
-                  : `Following the demo route to ${selectedSlot}...`}
-              </p>
-            </div>
-          )}
-
         </div>
+
+        {(navigating || arrived || progress > 0) && (
+          <div className="journey-status" role="status">
+            <div className="journey-distance">
+              <span>
+                {arrived
+                  ? 'Simulated arrival confirmed'
+                  : 'Simulated remaining lane distance'}
+              </span>
+              <strong>
+                {arrived
+                  ? `Arrived at ${selectedSlot?.id} ✓`
+                  : `${remainingDistance} m · ~${remainingSeconds}s`}
+              </strong>
+            </div>
+
+            <div className="journey-progress">
+              <div style={{ width: `${Math.round(progress)}%` }} />
+            </div>
+
+            <p>
+              {arrived
+                ? `Simulated vehicle reached bay ${selectedSlot?.id}. Save your spot to ParkBack or open SafeWalk for pedestrian directions to the festival venue.`
+                : `Following parking lanes to bay ${selectedSlot?.id}...`}
+            </p>
+
+            {arrived && onOpenSafeWalk && (
+              <div className="arrived-next-actions">
+                <button
+                  type="button"
+                  className="smart-banner-btn"
+                  onClick={() => onOpenSafeWalk(location.id, selectedSlot?.id)}
+                >
+                  Open SafeWalk to Festival Venue →
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SlotGuard Security Actions */}
+        {onReportSlotIssue && (
+          <div className="slotguard-strip">
+            <span>
+              <strong>SlotGuard:</strong> Notice a blocked lane or unauthorized
+              car in a reserved bay?
+            </span>
+            <div className="slotguard-strip-btns">
+              <button
+                type="button"
+                className="slotguard-btn"
+                onClick={() => handleReportSlotGuard('unauthorized_occupation')}
+              >
+                Report Unauthorized Occupation
+              </button>
+              <button
+                type="button"
+                className="slotguard-btn"
+                onClick={() => handleReportSlotGuard('lane_blocked')}
+              >
+                Report Blocked Lane
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="gps-card">
-
         <div>
-          <h2>My current location</h2>
-          <p>Read your phone's actual GPS coordinates.</p>
+          <h2>Device GPS Location (Outdoor Reference Only)</h2>
+          <p>
+            Reads your browser&apos;s Geolocation API to measure distance to{' '}
+            {location.entrancePoint?.name || location.name}.{' '}
+            <strong>
+              Browser GPS does not provide precise indoor parking slot tracking.
+            </strong>
+          </p>
         </div>
 
         {!gpsEnabled ? (
-          <button onClick={startGpsTracking}>
-            Enable phone GPS
+          <button type="button" onClick={startGpsTracking}>
+            Enable Device GPS
           </button>
         ) : (
-          <button onClick={stopGpsTracking}>
+          <button type="button" onClick={stopGpsTracking}>
             Stop GPS
           </button>
         )}
 
         {gpsPosition && (
           <div className="gps-coordinates">
-
             <p>
-              Latitude:
-              <strong>{gpsPosition.latitude.toFixed(6)}</strong>
+              Latitude: <strong>{gpsPosition.latitude.toFixed(6)}</strong>
             </p>
-
             <p>
-              Longitude:
-              <strong>{gpsPosition.longitude.toFixed(6)}</strong>
+              Longitude: <strong>{gpsPosition.longitude.toFixed(6)}</strong>
             </p>
-
             <p>
-              Accuracy:
-              <strong>
-                About {gpsPosition.accuracy} metres
-              </strong>
+              Reported accuracy:{' '}
+              <strong>About {gpsPosition.accuracy} metres</strong>
             </p>
-
-            <span className="gps-live-label">
-              ● GPS LOCATION ACTIVE
-            </span>
-
-            <p className={
-              gpsPosition.accuracy <= 20
-                ? 'gps-quality-good'
-                : gpsPosition.accuracy <= 100
-                  ? 'gps-quality-medium'
-                  : 'gps-quality-poor'
-            }>
+            {outdoorRouteInfo && (
+              <p>
+                Distance to parking entrance:{' '}
+                <strong>
+                  {outdoorRouteInfo.distanceText} ({outdoorRouteInfo.etaText})
+                </strong>
+              </p>
+            )}
+            <span className="gps-live-label">● BROWSER GPS ACTIVE</span>
+            <p
+              className={
+                gpsPosition.accuracy <= 20
+                  ? 'gps-quality-good'
+                  : gpsPosition.accuracy <= 100
+                    ? 'gps-quality-medium'
+                    : 'gps-quality-poor'
+              }
+            >
               {gpsPosition.accuracy <= 20
-                ? 'High GPS accuracy'
+                ? 'Good outdoor GPS signal (still not sufficient for exact indoor bay tracking).'
                 : gpsPosition.accuracy <= 100
-                  ? 'Moderate GPS accuracy'
-                  : 'Low GPS accuracy — move outdoors for a better signal.'}
+                  ? 'Moderate GPS accuracy — suitable for gate approach only.'
+                  : 'Poor GPS accuracy — move outdoors for a stronger signal.'}
             </p>
-
           </div>
         )}
 
-        {gpsError && (
-          <p className="gps-error">{gpsError}</p>
-        )}
+        {gpsError && <p className="gps-error">{gpsError}</p>}
 
         <small>
-          GPS requires permission and a secure connection. Indoor
-          accuracy may be limited. GPS coordinates are not mapped
-          to individual parking bays.
+          GPS coordinates are read locally in your browser and never identify
+          exact indoor parking bays.
         </small>
-
       </section>
 
-      <section className="camera-placeholder-card">
-
-        <div>
-          <h2>Parking camera monitoring</h2>
-          <p>Physical parking CCTV is not connected yet.</p>
-        </div>
-
-        <div className="camera-demo-screen">
-          <span>📹</span>
-          <strong>Camera feed unavailable</strong>
-          <small>
-            Connect an IP camera or CCTV stream to enable live parking
-            area monitoring.
-          </small>
-        </div>
-
-      </section>
+      <ParkingCameraSection location={location} />
 
       <p className="smart-parking-disclaimer">
-        GPS coordinates are read from your device. Vehicle movement,
-        journey distance and individual parking spaces are simulated
-        demo data. Camera integration is pending.
+        Device GPS is read directly from your browser when enabled. Indoor bay
+        layout, lane distances, vehicle animation, and exit congestion are
+        illustrative simulated data. Accessible bay tags do not certify legal
+        accessibility compliance.
       </p>
-
     </div>
   )
 }

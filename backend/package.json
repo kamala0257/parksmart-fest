@@ -1,0 +1,11 @@
+{
+  "name": "parksmart-fest-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AWS Lambda-compatible backend modules prepared for API Gateway HTTP API, DynamoDB, Cognito, and CloudWatch.",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0"
+  }
+}

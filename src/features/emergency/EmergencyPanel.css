@@ -1,0 +1,261 @@
+.emergency-page {
+  min-height: 100vh;
+  padding: 32px 7% 52px;
+  background: #f5f8f5;
+  color: #183328;
+}
+
+.emergency-back-button {
+  border: none;
+  background: transparent;
+  color: #168653;
+  font-weight: 700;
+  cursor: pointer;
+  margin-bottom: 20px;
+}
+
+.emergency-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.emergency-eyebrow {
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.emergency-header h1 {
+  font-size: clamp(26px, 3.5vw, 34px);
+  margin: 10px 0 8px;
+}
+
+.emergency-header p {
+  color: #64786c;
+  font-size: 14px;
+  max-width: 720px;
+}
+
+.emergency-contacts-card {
+  background: #ffffff;
+  border: 1px solid #fed7aa;
+  border-radius: 14px;
+  padding: 22px;
+  margin-bottom: 24px;
+}
+
+.contacts-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.contacts-head p {
+  color: #64786c;
+  font-size: 13px;
+  margin-top: 5px;
+}
+
+.emergency-safeexit-link {
+  padding: 9px 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.contacts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.contact-box {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.contact-box span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #9a3412;
+  text-transform: uppercase;
+}
+
+.contact-box strong {
+  font-size: 14px;
+}
+
+.contact-box small {
+  font-size: 12px;
+  color: #7c2d12;
+}
+
+.emergency-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.emergency-form-card,
+.emergency-reports-card {
+  background: #ffffff;
+  border: 1px solid #e6eee8;
+  border-radius: 14px;
+  padding: 24px;
+}
+
+.emergency-form-card > p {
+  color: #64786c;
+  font-size: 13px;
+  margin: 6px 0 18px;
+}
+
+.emergency-form-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.emergency-form-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.emergency-form-card input,
+.emergency-form-card select,
+.emergency-form-card textarea {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid #dce5dd;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 14px;
+}
+
+.emergency-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.emergency-submit-btn {
+  padding: 13px;
+  border: none;
+  border-radius: 8px;
+  background: #b91c1c;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.emergency-submit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.emergency-empty {
+  color: #64786c;
+  font-size: 13px;
+  margin-top: 14px;
+}
+
+.emergency-reports-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.emergency-report-item {
+  padding: 14px;
+  border: 1px solid #e6eee8;
+  border-radius: 10px;
+  background: #f8fbf9;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.report-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.report-status {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.status-open {
+  background: #ffe2e2;
+  color: #b91c1c;
+}
+
+.status-in-progress {
+  background: #fff1d7;
+  color: #9a5b08;
+}
+
+.status-resolved {
+  background: #e0f6e8;
+  color: #166534;
+}
+
+.emergency-report-item p {
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.report-resolution {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1e40af !important;
+  font-size: 12px !important;
+}
+
+.emergency-report-item small {
+  font-size: 11px;
+  color: #64786c;
+}
+
+@media (max-width: 860px) {
+  .contacts-grid,
+  .emergency-layout,
+  .emergency-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .emergency-page {
+    padding: 24px 5% 40px;
+  }
+}
